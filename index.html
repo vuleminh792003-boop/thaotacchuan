@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f5fd1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Thao tác chuẩn">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<title>Theo dõi thao tác chuẩn CN</title>
+</head>
+<body>
+<header>
+  <div id="stk">
+    <div class="row" id="bar">
+      <button id="back" hidden>✕ Đóng</button>
+      <button id="prev" aria-label="Ngày trước">‹</button>
+      <input type="date" id="date">
+      <button id="next" aria-label="Ngày sau">›</button>
+      <button id="sbtn" aria-label="Tìm công nhân">🔍</button>
+      <button id="admb">⚙ Admin</button>
+    </div>
+    <div class="frow"><div class="tabs row" id="facs"></div></div>
+    <div class="frow"><div class="tabs row" id="units"></div></div>
+    <div class="frow"><div class="tabs row" id="gchips"></div></div>
+    <div class="frow"><div class="opl" id="opl"></div></div>
+    <input id="q" type="search" placeholder="Tìm tên / mã NV…" hidden>
+  </div>
+  <div id="hid" hidden>
+    <select id="grp"></select><select id="optf"></select>
+    <button id="vt"></button><button id="vg"></button><button id="vo"></button><button id="add"></button>
+    <button id="imp"></button><input type="file" id="fimp" accept=".xlsx"><button id="report"></button><button id="effrep"></button><button id="ve"></button>
+    <button id="today"></button><div id="dban"></div><div id="role"></div>
+  </div>
+</header>
+<div class="kpi" id="kpi"></div>
+<main id="main"></main>
+
+<div id="dr"><div class="panel" id="panel"></div></div>
+<div id="imd"><div class="box" id="imb"></div></div>
+<div class="msg" id="msg"></div>
+<div id="sync" class="off">…</div>
+<div id="upd"><span>Có bản cập nhật mới</span><button id="updgo">Tải lại</button></div>
+<input type="file" id="ftr" accept=".xlsx" hidden>
+<input type="file" id="fcam" accept="image/*" capture="environment" hidden>
+<input type="file" id="fgal" accept="image/*" hidden>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
