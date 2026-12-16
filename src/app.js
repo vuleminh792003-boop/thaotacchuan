@@ -91,7 +91,7 @@ const viewW=()=>Object.values(workers).filter(w=>!w.moved||(w.movedDate&&date<=w
 const isAbs=r=>!!(r&&(r.note||typeof r.eff==="string")&&/(^|\s)(vang|nghi|absent)/.test((String(r.note||"")+" "+(typeof r.eff==="string"?r.eff:"")).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/gi,"d").toLowerCase().replace(/\s+/g," ").trim()));
 const uOk=w=>unit==="ALL"||(unit?w.unit===unit:(!fac||factoryOf(w.unit)===fac)); // không chọn xưởng = tất cả xưởng của nhà máy
 function list(){
-  return viewW().filter(w=>uOk(w)&&(!grp||w.group===grp)&&(!optf||w.opt===optf)&&
+  return viewW().filter(w=>uOk(w)&&(!grp||w.group===grp)&&(!optf||w.opt===optf)&&(!onlyNeed||needSet.has(w.id))&&
    (!q||(w.name+" "+w.empNo).toLowerCase().includes(q.toLowerCase())))
    .sort((a,b)=>a.unit.localeCompare(b.unit)||(a.group||"").localeCompare(b.group||"")||(a.opt||"").localeCompare(b.opt||"")||(a.order||0)-(b.order||0));
 }
@@ -127,7 +127,7 @@ function advance(wid){
   if(!pendingW().length)toast("✓ Đã điền đủ cho tất cả CN",3500)}
 document.addEventListener("change",e=>{const i=e.target;if(!i||!i.matches||!i.matches("input.num")||!i.dataset.w)return;const wid=i.dataset.w;
   setTimeout(()=>{if(wasP[wid]&&view==="t"&&!needs().some(n=>n.w===wid)&&hasData(records[rid(date,wid)]))advance(wid)},250)});
-let dfU="";
+let dfU="",onlyNeed=false,needSet=new Set(),needKey=""; // onlyNeed: chỉ hiện CN còn cần điền (trong bộ lọc đang chọn)
 function showDaily(){
   const P=pendingW();if(!P.length)return;
   const T={};P.forEach(p=>{const u=p.w.unit,g=p.w.group||"";(T[u]=T[u]||{});T[u][g]=(T[u][g]||0)+1});
@@ -137,7 +137,7 @@ function showDaily(){
      return `<div class="sh"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(u)}</b><b>${n} CN</b></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${gs.map(g=>`<button type="button" data-gu="${esc(u)}" data-gg="${esc(g)}">${esc(g||"–")} · <b>${T[u][g]}</b></button>`).join("")}</div></div>`}).join("")+
    `<div class="row" style="margin-top:10px"><button class="pri" id="dgo">Điền ngay →</button></div>`;
   $("#imd").classList.add("show");
-  $("#imb").onclick=e=>{const g=e.target.closest("[data-gu]");if(g){const u=g.dataset.gu;view="t";fac=factoryOf(u);unit=u;grp=g.dataset.gg||"";optf="";q="";const qi=$("#q");if(qi)qi.value="";$("#imd").classList.remove("show");render();return}if(e.target.id==="dgo"){goWorker(P[0].w.id);return}if(e.target.id==="dno")$("#imd").classList.remove("show")}}
+  $("#imb").onclick=e=>{const g=e.target.closest("[data-gu]");if(g){const u=g.dataset.gu;view="t";fac=factoryOf(u);unit=u;grp=g.dataset.gg||"";optf="";q="";onlyNeed=true;needKey="";const qi=$("#q");if(qi)qi.value="";$("#imd").classList.remove("show");render();return}if(e.target.id==="dgo"){goWorker(P[0].w.id);return}if(e.target.id==="dno")$("#imd").classList.remove("show")}}
 let dailyDone=false,wkL=false,rcL=false;
 function tryDaily(){if(dailyDone||!wkL||!rcL)return;dailyDone=true;dfU="";setTimeout(showDaily,400)}
 function needEl(n){const id=CSS.escape?n.w:n.w;const sel=n.f==="tt"||n.f==="tt2"?`input[data-k="${n.f}-${n.w.replace(/"/g,'\\"')}"]`:`button[data-w="${n.w.replace(/"/g,'\\"')}"][data-f="${n.f}"]`;const e=document.querySelector(sel);return e?{e,td:e.closest("td")}:null}
@@ -203,8 +203,10 @@ function render(keepFocus){
   if(view!=="o"&&unit!=="ALL"&&!UF.includes(unit))unit="";
   $("#facs").innerHTML=FS.length>1?FS.map(f=>`<button data-fac="${f}" class="${f===fac?"on":""}">${f}</button>`).join(""):"";
   $("#facs").parentElement.style.display=FS.length>1?"":"none";
-  const PW=pendingW(),pcu=PW.filter(p=>uOk(p.w)).length;
-  $("#units").innerHTML=UF.map(u=>`<button data-u="${u}" class="${u===unit?"on":""}">${u}</button>`).join("")+(pcu?`<button id="dneed" class="dneed">Cần điền: ${pcu}</button>`:"");
+  const PW=pendingW(),pcu=PW.filter(p=>uOk(p.w)&&(!grp||p.w.group===grp)&&(!optf||p.w.opt===optf)).length;
+  if(onlyNeed){const k=[fac,unit,grp,optf,date].join("|");if(k!==needKey){needKey=k;needSet=new Set(PW.map(p=>p.w.id))}} // chốt danh sách khi đổi bộ lọc, để dòng không biến mất giữa lúc đang điền
+  if(onlyNeed&&view!=="t"){onlyNeed=false}
+  $("#units").innerHTML=UF.map(u=>`<button data-u="${u}" class="${u===unit?"on":""}">${u}</button>`).join("")+((pcu||onlyNeed)?`<button id="dneed" class="dneed">${onlyNeed?"✓ ":""}Cần điền: ${pcu}</button>`:"");
   const gs=[...new Set(actW().filter(uOk).map(w=>w.group).filter(Boolean))].sort();
   if(!gs.includes(grp))grp="";
   const showU=view==="o"||view==="e"||!!fac,showG=!!unit&&unit!=="ALL";
@@ -258,7 +260,7 @@ function seg(w,f,val,opts,isCl){
 
 // ---- events
 document.addEventListener("focusout",e=>{if(e.target.closest&&e.target.closest("input[data-w]"))setTimeout(()=>{const a=document.activeElement;if(!(a&&a.matches&&a.matches("input[data-w]"))&&!window.__segTouch){actWk="";nudge()}},200)});
-document.addEventListener("click",e=>{if(e.target.closest("#dneed"))showDaily()});
+document.addEventListener("click",e=>{if(e.target.closest("#dneed")){onlyNeed=!onlyNeed;needKey="";render()}});
 document.addEventListener("focusin",e=>{const i=e.target.closest&&e.target.closest("input[data-w]");if(i)hideNext();if(i&&i.dataset.w)wasP[i.dataset.w]=needs().some(n=>n.w===i.dataset.w);if(i&&i.dataset.w){if(lastWk&&lastWk!==i.dataset.w)checkLeave(lastWk);lastWk=i.dataset.w}if(i&&i.dataset.w&&i.dataset.w!==actWk){actWk=i.dataset.w;nudge()}});
 document.addEventListener("click",e=>{
   const b=e.target.closest("button[data-f]");

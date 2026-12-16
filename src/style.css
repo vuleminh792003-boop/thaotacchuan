@@ -59,6 +59,7 @@ tr.grp td{background:var(--bg);font-weight:600;color:var(--mute);font-size:12px}
 .seg button:last-child{border-right:0}
 .seg .v.on{background:var(--ok);color:#fff}.seg .x.on{background:var(--bad);color:#fff}
 .dneed{background:#dc2626!important;color:#fff!important;border-color:#dc2626!important;font-weight:700}
+.dneed:active{filter:brightness(.9)}
 .bdg{display:inline-block;min-width:20px;padding:1px 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;line-height:1.4;text-align:center}
 .seg button.blk{opacity:.35}
 .seg .n.on{background:var(--pri);color:#fff}
