@@ -91,6 +91,34 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    // sửa tên hiển thị và/hoặc mã nhân viên (tên đăng nhập)
+    if (b.action === 'update') {
+      if (!(await canManage(b.user_id))) return json({ error: 'Không có quyền với tài khoản này' }, 403);
+      const { data: cur } = await admin.from('profiles').select('username').eq('user_id', b.user_id).maybeSingle();
+      if (!cur) return json({ error: 'Không tìm thấy tài khoản' }, 404);
+      const patch: Record<string, string> = {};
+      if (typeof b.display_name === 'string') patch.display_name = b.display_name.trim().slice(0, 100) || cur.username;
+      let oldEmail: string | null = null;
+      if (typeof b.username === 'string' && b.username.trim().toLowerCase() !== cur.username) {
+        const username = b.username.trim().toLowerCase();
+        if (!/^[a-z0-9._-]{2,40}$/.test(username)) return json({ error: 'Mã nhân viên chỉ gồm a-z, 0-9, . _ -' }, 400);
+        const { data: dup } = await admin.from('profiles').select('user_id').eq('username', username).maybeSingle();
+        if (dup) return json({ error: 'Mã nhân viên đã tồn tại' }, 400);
+        oldEmail = `${cur.username}@thaotac.local`;
+        const { error: e1 } = await admin.auth.admin.updateUserById(b.user_id, { email: `${username}@thaotac.local`, email_confirm: true });
+        if (e1) return json({ error: /already|registered/i.test(e1.message) ? 'Mã nhân viên đã tồn tại' : e1.message }, 400);
+        patch.username = username;
+      }
+      if (Object.keys(patch).length) {
+        const { error: e2 } = await admin.from('profiles').update(patch).eq('user_id', b.user_id);
+        if (e2) {
+          if (oldEmail) await admin.auth.admin.updateUserById(b.user_id, { email: oldEmail, email_confirm: true });
+          return json({ error: e2.message }, 400);
+        }
+      }
+      return json({ ok: true });
+    }
+
     if (b.action === 'delete') {
       if (b.user_id === user.id) return json({ error: 'Không thể tự xóa chính mình' }, 400);
       if (!(await canManage(b.user_id))) return json({ error: 'Không có quyền với tài khoản này' }, 403);

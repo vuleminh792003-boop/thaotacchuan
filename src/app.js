@@ -870,7 +870,7 @@ function scopeChecklist(U,uid,selIn){
       [...m[f][u]].sort().map(g=>{const dG=dU||sU.has(u);return `<label>${inp(`data-nsel="G|${u}|${esc(g)}" ${fa} ${ck("G|"+u+"|"+g)}`,ME.covers({unit:u,group:g}))} ${esc(g)}</label>`}).join("")+`</div></details>`}).join("")+`</details>`).join("")||'<div class="ls">Chưa có xưởng/chuyền nào — hãy tải file công nhân trước.</div>';
   const title=uid?"📍 Phạm vi được xem/nhập:":"📍 Phân quyền:";
   return `<details class="scl" ${uid||U.scOpen?"open":""}><summary>${title} <span ${uid?"":'id="nsum"'} class="nsum">${esc(selText(sel))}</span></summary><div class="scbox">${body}</div></details>`;
-}const freshU=()=>({codes:"",pw:DEFPW,sel:new Set(),open:new Set(),newSel:new Set(),role:"editor",exp:new Set(),scOpen:true,q:"",nos:false,err:""});
+}const freshU=()=>({codes:"",name:"",pw:DEFPW,sel:new Set(),open:new Set(),newSel:new Set(),role:"editor",exp:new Set(),scOpen:true,q:"",nos:false,err:""});
 let uState=freshU();
 async function usersUI(keep){
   if(!isAdm)return;
@@ -892,17 +892,17 @@ async function usersUI(keep){
   const row=p=>{const id=p.user_id,sh=short(p),open=U.open.has(id),me=id===ME.id,nm=p.display_name&&p.display_name!==p.username?p.display_name:"";
     return `<div class="ur ${p.active?"":"off"}" data-uid="${id}" data-s="${esc((p.username+" "+nm).toLowerCase())}" data-nos="${noScope(p)?1:0}">
     <div class="urh"><input type="checkbox" data-usel="${id}" ${U.sel.has(id)?"checked":""} ${me?"disabled":""}>
-     <div class="urn" data-uopen="${id}"><b>${esc(p.username)}</b>${nm?` <small>${esc(nm)}</small>`:""}</div>
+     <div class="urn" data-uopen="${id}"><b>${esc(p.username)}</b> ${nm?`<small>${esc(nm)}</small>`:`<small style="color:var(--mute)">chưa có tên</small>`}</div>
      <span class="rl rl-${p.role}">${RL[p.role]||p.role}</span>
      <span class="urs" data-uopen="${id}">${sh?esc(sh):'<b style="color:var(--bad)">chưa giao</b>'}</span>
      ${p.active?"":'<span class="badge" style="background:var(--badbg);color:var(--bad)">Khóa</span>'}
      ${open?`<button type="button" data-uopen="${id}" data-usave="1" class="ed" style="background:var(--pri);color:#fff;border-color:var(--pri)">💾 Lưu</button><button type="button" data-uopen="${id}" class="ed">Đóng</button>`:`<button type="button" data-uopen="${id}" class="ed">✎ Sửa</button>`}</div>
-    ${open?`<div class="urb"><div class="row"><select data-ur="${id}">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===p.role?"selected":""}>${v}</option>`).join("")}</select>
+    ${open?`<div class="urb"><div class="row" style="margin-bottom:6px"><input data-un="${id}" value="${esc(nm)}" placeholder="Tên" style="flex:1 1 140px" autocomplete="off"><input data-uu="${id}" value="${esc(p.username)}" placeholder="Mã nhân viên" style="flex:1 1 120px" autocapitalize="off" autocomplete="off"></div><div class="row"><select data-ur="${id}">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===p.role?"selected":""}>${v}</option>`).join("")}</select>
       <button type="button" data-upw="${id}">🔑 Đặt mật khẩu</button>${me?"":`<button type="button" data-uact="${id}" style="${p.active?"color:var(--bad)":""}">${p.active?"Khóa":"Mở khóa"}</button>`}</div>
       ${p.role==="admin"?"":`${scopeChecklist(U,id,scSel(id))}`}</div>`:""}</div>`};
   $("#imb").innerHTML=`<h3>👥 Người dùng &amp; phân quyền</h3>
   <div class="sh"><b>Tạo tài khoản</b>
-   <div class="row" style="margin-top:6px"><input id="ncodes" placeholder="Mã nhân viên (nhiều mã: cách nhau bằng dấu phẩy)" value="${esc(U.codes)}" style="flex:1 1 200px" autocapitalize="off" autocomplete="off"><select id="nrole" title="Chức năng">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===U.role?"selected":""}>${v}</option>`).join("")}</select><button class="pri" id="nadd">＋ Tạo tài khoản</button></div>
+   <div class="row" style="margin-top:6px"><input id="nname" placeholder="Tên" value="${esc(U.name)}" style="flex:1 1 140px" autocomplete="off"><input id="ncodes" placeholder="Mã nhân viên (nhiều mã: cách nhau bằng dấu phẩy)" value="${esc(U.codes)}" style="flex:1 1 200px" autocapitalize="off" autocomplete="off"><select id="nrole" title="Chức năng">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===U.role?"selected":""}>${v}</option>`).join("")}</select><button class="pri" id="nadd">＋ Tạo tài khoản</button></div>
    ${scopeChecklist(U)}
    <div class="ls" style="margin:4px 0 0"><span id="ncount"></span></div>
    ${U.err?`<div class="ls" style="color:var(--bad);white-space:pre-line">${esc(U.err)}</div>`:""}</div>
@@ -915,14 +915,14 @@ async function usersUI(keep){
   const msg=e=>toast("Lỗi: "+(e.message||e),3500),again=k=>usersUI(k);
   $("#imb").querySelectorAll("[data-sp]").forEach(sp=>scopeCascade(sp));
   const filt=()=>{const q=U.q.trim().toLowerCase();document.querySelectorAll("#ulist .ur").forEach(r=>{r.hidden=!((!q||r.dataset.s.includes(q))&&(!U.nos||r.dataset.nos==="1"))})};filt();
-  const upCount=()=>{const c=parseCodes($("#ncodes").value),ex=new Set(P.map(p=>p.username)),n=c.filter(x=>!ex.has(x)).length;$("#ncount").textContent=c.length?(n+" mã mới"+(c.length-n?" · "+(c.length-n)+" đã tồn tại":"")):"";$("#nadd").textContent=n?"＋ Tạo "+n+" tài khoản":"＋ Tạo tài khoản"};upCount();
+  const upCount=()=>{const c=parseCodes($("#ncodes").value),ex=new Set(P.map(p=>p.username)),n=c.filter(x=>!ex.has(x)).length;$("#ncount").textContent=c.length?(n+" mã mới"+(c.length-n?" · "+(c.length-n)+" đã tồn tại":"")):"";$("#nadd").textContent=n?"＋ Tạo "+n+" tài khoản":"＋ Tạo tài khoản";const nn=$("#nname");nn.disabled=c.length>1;nn.placeholder=c.length>1?"Tên tự lấy theo công nhân":"Tên"};upCount();
   const addScope=async(uid,v)=>{const{error}=await sb.from("user_scopes").insert({user_id:uid,...v});if(error&&!/duplicate|unique/i.test(error.message))throw error};
   const others=()=>ids.filter(id=>id!==ME.id);
   const dt=$("#imb").querySelector("details.scl");if(dt)dt.ontoggle=()=>{U.scOpen=dt.open};
   $("#imb").querySelectorAll("details.scn").forEach(d=>d.ontoggle=()=>{d.open?U.exp.add(d.dataset.ex):U.exp.delete(d.dataset.ex)});
   $("#ncodes").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("#nadd").click()}};
   $("#imb").oninput=e=>{const t=e.target;
-    if(t.id==="ncodes"){U.codes=t.value;upCount()}else if(t.id==="usq"){U.q=t.value;filt()}};
+    if(t.id==="nname"){U.name=t.value}else if(t.id==="ncodes"){U.codes=t.value;upCount()}else if(t.id==="usq"){U.q=t.value;filt()}};
   $("#imb").onchange=async e=>{const t=e.target;
     if(t.matches("[data-spf],[data-spu]")){const sp=t.closest("[data-sp]");if(t.matches("[data-spf]"))sp.querySelector("[data-spu]").value="";scopeCascade(sp);return}
     if(t.dataset.nsel){const k=t.dataset.nsel,uid=t.dataset.for;
@@ -936,6 +936,12 @@ async function usersUI(keep){
       scToggle(U.newSel,k,t.checked);
       document.querySelectorAll("details.scl input[data-nsel]:not([data-for])").forEach(c=>{c.checked=scEff(U.newSel,c.dataset.nsel)});
       $("#nsum").textContent=selText(U.newSel);return}    if(t.id==="nrole"){U.role=t.value;return}
+    if(t.dataset.un||t.dataset.uu){const id=t.dataset.un||t.dataset.uu,p=P.find(x=>x.user_id===id);if(!p)return;
+      try{if(t.dataset.un){await callAdmin({action:"update",user_id:id,display_name:t.value});toast("Đã lưu tên")}
+        else{const nu=cleanUser(t.value);if(!nu||nu===p.username){t.value=p.username;return}
+          if(!confirm("Đổi mã nhân viên "+p.username+" → "+nu+"?\nNgười này sẽ đăng nhập bằng mã mới (mật khẩu giữ nguyên)."))return;
+          await callAdmin({action:"update",user_id:id,username:nu});toast("Đã đổi mã nhân viên")}
+        again(true)}catch(er){msg(er);again(true)}return}
     if(t.dataset.usel){t.checked?U.sel.add(t.dataset.usel):U.sel.delete(t.dataset.usel);again(true);return}
     if(t.id==="usall"){document.querySelectorAll("#ulist .ur:not([hidden]) [data-usel]:not(:disabled)").forEach(c=>{t.checked?U.sel.add(c.dataset.usel):U.sel.delete(c.dataset.usel)});again(true);return}
     try{if(t.dataset.ur){if(t.dataset.ur===ME.id&&t.value!=="admin"){toast("Không tự hạ quyền của chính mình");again(true);return}
@@ -955,8 +961,8 @@ async function usersUI(keep){
       T.disabled=true;
       for(let i=0;i<todo.length;i++){const c=todo[i];T.textContent="Đang tạo "+(i+1)+"/"+todo.length+"…";
         const wk=Object.values(allW).find(w=>String(w.empNo).trim().toLowerCase()===c); // tên hiển thị lấy từ công nhân cùng mã NV
-        try{await callAdmin({action:"create",username:c,password:pw,display_name:(wk&&wk.name)||c,role:$("#nrole").value,scopes:nscopes});credsLog[c]=pw;ok++}catch(er){fails.push(c+": "+(er.message||er))}}
-      U.codes=fails.length?todo.filter(c=>fails.some(f=>f.startsWith(c+":"))).join(", "):"";if(!fails.length)U.newSel=new Set();U.err=fails.length?"Không tạo được "+fails.length+" tài khoản:\n"+fails.slice(0,8).join("\n"):"";
+        try{await callAdmin({action:"create",username:c,password:pw,display_name:(codes.length===1&&U.name.trim())||(wk&&wk.name)||c,role:$("#nrole").value,scopes:nscopes});credsLog[c]=pw;ok++}catch(er){fails.push(c+": "+(er.message||er))}}
+      U.codes=fails.length?todo.filter(c=>fails.some(f=>f.startsWith(c+":"))).join(", "):"";if(!fails.length)U.name="";if(!fails.length)U.newSel=new Set();U.err=fails.length?"Không tạo được "+fails.length+" tài khoản:\n"+fails.slice(0,8).join("\n"):"";
       toast("Đã tạo "+ok+" tài khoản"+(fails.length?" · lỗi "+fails.length:"")+(ok?" — nhớ bấm Xuất danh sách để lưu mật khẩu":""),5000);again(true);return}
     const op=T.closest("[data-uopen]");if(op){const id=op.dataset.uopen;if(U.open.has(id)){U.open.delete(id);if(op.dataset.usave)toast("Đã lưu")}else U.open.add(id);again(true);return}
     const rm=T.closest("[data-rm]");if(rm){const k=rm.dataset.rm;
