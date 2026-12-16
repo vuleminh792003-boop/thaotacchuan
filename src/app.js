@@ -129,13 +129,15 @@ document.addEventListener("change",e=>{const i=e.target;if(!i||!i.matches||!i.ma
   setTimeout(()=>{if(wasP[wid]&&view==="t"&&!needs().some(n=>n.w===wid)&&hasData(records[rid(date,wid)]))advance(wid)},250)});
 let dfU="";
 function showDaily(){
-  const U=(unit&&unit!=="ALL")?unit:(unitsOfFac(fac)[0]||UNITS[0]),P=pendingW().filter(p=>p.w.unit===U);dfU=U;
-  if(!P.length)return;
-  $("#imb").innerHTML=`<div class="row" style="align-items:flex-start"><h3 style="flex:1">📋 ${U} · Hôm nay cần điền: ${P.length} công nhân</h3><button id="dno" style="background:#dc2626;color:#fff;border-color:#dc2626;font-weight:600">✕ Đóng</button></div>`+
-   P.map(p=>`<div class="sh" data-gw="${esc(p.w.id)}" style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>${esc(p.w.name)}</b> <small>${esc(p.w.empNo)}</small></div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end"><span style="background:var(--pri);color:#fff;border-radius:8px;padding:3px 9px;font-weight:700;font-size:13px">${esc(p.w.group||"–")}</span>${p.w.opt?`<span class="op on" style="--h:${opH(p.w.opt)};font-weight:700">${esc(p.w.opt)}</span>`:""}</div></div>`).join("")+
-   `<div class="row" style="margin-top:10px"><button class="pri" id="dgo">Điền lần lượt →</button></div>`;
+  const P=pendingW();if(!P.length)return;
+  const T={};P.forEach(p=>{const u=p.w.unit,g=p.w.group||"";(T[u]=T[u]||{});T[u][g]=(T[u][g]||0)+1});
+  const dm=date.split("-").reverse().join("/");
+  $("#imb").innerHTML=`<div class="row" style="align-items:flex-start"><h3 style="flex:1">📋 Ngày ${dm} · cần điền: ${P.length} công nhân</h3><button id="dno" style="background:#dc2626;color:#fff;border-color:#dc2626;font-weight:600">✕ Đóng</button></div>`+
+   Object.keys(T).sort().map(u=>{const gs=Object.keys(T[u]).sort(),n=gs.reduce((a,g)=>a+T[u][g],0);
+     return `<div class="sh"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(u)}</b><b>${n} CN</b></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${gs.map(g=>`<button type="button" data-gu="${esc(u)}" data-gg="${esc(g)}">${esc(g||"–")} · <b>${T[u][g]}</b></button>`).join("")}</div></div>`}).join("")+
+   `<div class="row" style="margin-top:10px"><button class="pri" id="dgo">Điền ngay →</button></div>`;
   $("#imd").classList.add("show");
-  $("#imb").onclick=e=>{const g=e.target.closest("[data-gw]");if(g){goWorker(g.dataset.gw);return}if(e.target.id==="dgo"){goWorker(P[0].w.id);return}if(e.target.id==="dno")$("#imd").classList.remove("show")}}
+  $("#imb").onclick=e=>{const g=e.target.closest("[data-gu]");if(g){const u=g.dataset.gu;view="t";fac=factoryOf(u);unit=u;grp=g.dataset.gg||"";optf="";q="";const qi=$("#q");if(qi)qi.value="";$("#imd").classList.remove("show");render();return}if(e.target.id==="dgo"){goWorker(P[0].w.id);return}if(e.target.id==="dno")$("#imd").classList.remove("show")}}
 let dailyDone=false,wkL=false,rcL=false;
 function tryDaily(){if(dailyDone||!wkL||!rcL)return;dailyDone=true;dfU="";setTimeout(showDaily,400)}
 function needEl(n){const id=CSS.escape?n.w:n.w;const sel=n.f==="tt"||n.f==="tt2"?`input[data-k="${n.f}-${n.w.replace(/"/g,'\\"')}"]`:`button[data-w="${n.w.replace(/"/g,'\\"')}"][data-f="${n.f}"]`;const e=document.querySelector(sel);return e?{e,td:e.closest("td")}:null}
