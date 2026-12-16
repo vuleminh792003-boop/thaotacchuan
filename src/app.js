@@ -1223,7 +1223,7 @@ $("#imd").addEventListener("change",e=>{const t=e.target;if(!impData)return;if(t
 
 // ---- Cập nhật danh sách công nhân: file (theo mẫu "Tải file lên") là danh sách chuẩn của các xưởng có trong file, từ ngày hiệu lực
 let wlData=null;
-function planWL(sheets,eff){
+function planWL(sheets,eff,only){
   const P={newW:[],updW:[],gone:[],same:0,ops:[],units:[],skip:0};
   const byEmp={};Object.values(allW).forEach(x=>{const k=String(x.empNo).trim();if(!byEmp[k])byEmp[k]=x});
   const inFile=new Map(),units=new Set();
@@ -1236,14 +1236,15 @@ function planWL(sheets,eff){
     WF.forEach(f=>{const v=w[f];if(v!=null&&String(v)!==String(ex[f]??"")){o[f]=v;ch.push(WL[f]+": "+(ex[f]||"—")+" → "+v)}});
     if(!!ex.moved!==!!w.moved){o.moved=!!w.moved;if(!w.moved){delete o.movedDate;delete o.movedNote}ch.push(w.moved?"nghỉ / chuyển đi (tô xám)":"quay lại làm việc")}
     if(ch.length){P.updW.push({w:ex,ch});P.ops.push([ex.id,o])}else P.same++});
-  Object.values(allW).forEach(ex=>{if(ex.moved||!units.has(ex.unit)||inFile.has(String(ex.empNo).trim()))return;if(!isSuper&&!canW(ex))return;
+  if(!only)Object.values(allW).forEach(ex=>{if(ex.moved||!units.has(ex.unit)||inFile.has(String(ex.empNo).trim()))return;if(!isSuper&&!canW(ex))return;
     const o={...ex};delete o.id;o.moved=true;o.movedDate=addDays(eff,-1);o.movedNote="Không có trong danh sách mới từ "+eff.split("-").reverse().join("/");P.gone.push(ex);P.ops.push([ex.id,o])});
   return P}
 function drawWL(){
-  const{sheets,eff}=wlData,P=planWL(sheets,eff);wlData.P=P;
+  const{sheets,eff,only}=wlData,P=planWL(sheets,eff,only);wlData.P=P;
   const li=(a,f)=>a.slice(0,50).map(f).join("<br>")+(a.length>50?"<br>… và "+(a.length-50)+" mục khác":"");
   $("#imb").innerHTML=`<h3>🔄 Cập nhật danh sách công nhân</h3>
   <div class="row" style="margin:6px 0"><span class="ls" style="margin:0">Áp dụng từ ngày:</span><input type="date" id="wleff" value="${eff}"></div>
+  <label class="ck"><input type="checkbox" id="wlonly" ${only?"checked":""}><span>Chỉ thêm và sửa, <b>không</b> ngừng theo dõi ai (dùng khi file chỉ có vài công nhân)</span></label>
   <div class="sh"><b>Xưởng trong file:</b> ${P.units.map(esc).join(", ")||"—"}</div>
   <div class="sh"><b>Công nhân</b><div>Mới: <b>${P.newW.length}</b> · Thay đổi: <b>${P.updW.length}</b> · Không đổi: ${P.same} · <b style="color:var(--bad)">Không còn trong danh sách: ${P.gone.length}</b></div>
   ${P.newW.length?`<div class="ls" style="max-height:120px;overflow:auto"><b>Mới:</b><br>${li(P.newW,w=>"• "+esc(w.name||w.empNo)+" ("+esc(w.empNo)+") — "+esc(w.unit)+(w.group?" › "+esc(w.group):""))}</div>`:""}
@@ -1255,8 +1256,8 @@ $("#fwl").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)r
   if(!isAdm){toast("Chỉ quản trị mới cập nhật danh sách");return}
   toast("Đang đọc file…");
   try{const sh=(await readImport(f)).filter(s=>s.workers.length);if(!sh.length){toast("Không thấy bảng có cột “Emp. No.” trong file");return}
-    wlData={sheets:sh,eff:date};drawWL();$("#imd").classList.add("show")}catch(err){toast("Không đọc được file: "+err.message)}};
-$("#imd").addEventListener("change",e=>{const t=e.target;if(t.id==="wleff"&&wlData&&t.value){wlData.eff=t.value;drawWL()}});
+    wlData={sheets:sh,eff:date,only:false};drawWL();$("#imd").classList.add("show")}catch(err){toast("Không đọc được file: "+err.message)}};
+$("#imd").addEventListener("change",e=>{const t=e.target;if(t.id==="wleff"&&wlData&&t.value){wlData.eff=t.value;drawWL()}if(t.id==="wlonly"&&wlData){wlData.only=t.checked;drawWL()}});
 $("#imd").addEventListener("click",async e=>{if(e.target.id!=="wlok"||!wlData)return;
   const P=wlData.P,btn=e.target;btn.disabled=true;let n=0;
   try{for(const[id,o]of P.ops){await db.collection("workers").doc(id).set(o);allW[id]={id,...o};btn.textContent="Đang lưu "+(++n)+"/"+P.ops.length}
