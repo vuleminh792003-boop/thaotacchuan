@@ -6,9 +6,21 @@ import { start, onStatus } from './store.js';
 
 const $ = s => document.querySelector(s);
 
-// Cập nhật phiên bản: hỏi người dùng thay vì tự tải lại giữa lúc đang nhập liệu
-const updateSW = registerSW({ onNeedRefresh() { $('#upd').style.display = 'flex'; } });
-$('#updgo').onclick = () => updateSW(true);
+// Cập nhật bắt buộc: kiểm tra bản mới khi mở app, khi quay lại app và mỗi 60 giây.
+// Có bản mới thì hiện hộp thoại chặn màn hình, chỉ có một nút "Cập nhật ngay" (không đóng được).
+const updateSW = registerSW({
+  immediate: true,
+  onNeedRefresh() { $('#upd').style.display = 'flex'; },
+  onRegistered(r) {
+    if (!r) return;
+    const chk = () => { if (navigator.onLine) r.update().catch(() => {}); };
+    setInterval(chk, 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) chk(); });
+    window.addEventListener('online', chk);
+  },
+});
+
+$('#updgo').onclick = e => { e.target.disabled = true; e.target.textContent = 'Đang cập nhật…'; setTimeout(() => updateSW(true), 600); };
 
 function showSync(s) {
   const el = $('#sync');

@@ -5,3 +5,4 @@ dist
 *.local
 export-*.json
 dist.zip
+supabase/.temp

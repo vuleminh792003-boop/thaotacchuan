@@ -7,7 +7,7 @@ export default defineConfig({
   server: { watch: { ignored: ['**/dist/**', '**/dist.zip', '**/supabase/**'] } },
   plugins: [
     VitePWA({
-      registerType: 'prompt', // hiện banner "Có bản mới" thay vì tự reload khi đang nhập liệu
+      registerType: 'prompt', // có bản mới thì hiện hộp thoại bắt buộc "Cập nhật ngay" (không có nút bỏ qua)
       includeAssets: ['icons/icon-192.png', 'icons/icon-512.png'],
       manifest: {
         name: 'Theo dõi thao tác chuẩn CN',

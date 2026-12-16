@@ -973,13 +973,18 @@ async function usersUI(keep){
 const splitL=v=>String(v??"").split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean);
 const splitU=v=>String(v??"").split(/[\s,;]+/).map(x=>x.trim().toUpperCase()).filter(Boolean);
 const nzh=x=>norm(x).normalize("NFC");
+// "203S01 -> 203S05" (hoặc →, ~, đến) => 203S01, 203S02, ... 203S05
+const expandG=s=>{const m=s.match(/^(.*?)(\d+)\s*(?:->|→|~|đến)\s*(.*?)(\d+)$/i);
+  if(!m||m[1].trim().toUpperCase()!==m[3].trim().toUpperCase())return [s];
+  const a=+m[2],b=+m[4],w=m[2].length;if(a>b||b-a>99)return [s];
+  const out=[];for(let i=a;i<=b;i++)out.push(m[1].trim()+String(i).padStart(w,"0"));return out};
 async function readTrainers(file){
   const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());
   const byKey=new Map();let found=0;
   wb.eachSheet(ws=>{
     let hr=0,col={};
     for(let r=1;r<=15&&!hr;r++){const c={};ws.getRow(r).eachCell({includeEmpty:false},(cell,n)=>{const h=nzh(cv(cell));
-      if(/msnv|mã nv|mã nhân viên|mã số/.test(h))c.code=n;else if(/nhà máy/.test(h))c.fac=n;else if(/xưởng/.test(h))c.unit=n;else if(/chuyền/.test(h))c.grp=n;else if(/tên|trainer|họ/.test(h))c.name=n});
+      if(/msnv|mã nv|mã nhân viên|mã số/.test(h))c.code=n;else if(/nhà máy/.test(h))c.fac=n;else if(/chuyền/.test(h))c.grp=n;else if(/xưởng/.test(h))c.unit=n;else if(/tên|trainer|họ/.test(h))c.name=n});
       if(c.code&&c.name){hr=r;col=c}}
     if(!hr)return;found++;
     const wU=u=>new Set(Object.values(allW).filter(w=>w.unit===u).map(w=>w.group));
@@ -991,7 +996,7 @@ async function readTrainers(file){
       const e=byKey.get(key)||{code,name,rawCode,scopes:[],warn:[]};byKey.set(key,e);
       if(!e.name&&name)e.name=name;
       const add=s=>{if(!e.scopes.some(x=>JSON.stringify(x)===JSON.stringify(s)))e.scopes.push(s)};
-      const units=splitU(g("unit")),groups=splitL(g("grp")),fac=splitU(g("fac"));
+      const units=splitU(g("unit")),groups=splitL(g("grp")).flatMap(expandG),fac=splitU(g("fac"));
       if(!units.length&&!fac.length)e.warn.push("Dòng "+r+": không có xưởng/nhà máy phụ trách");
       fac.forEach(f=>{const m=f.match(/^(?:REG)?(\d)$/);if(m)add({factory:"reg"+m[1]});else e.warn.push("Nhà máy \""+f+"\" không hợp lệ")});
       units.forEach(u=>{
