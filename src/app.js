@@ -824,14 +824,22 @@ const DEFPW="123456";
 async function exportUsers(P,S){
   const RL=RLALL;
   const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Người dùng");
-  const H=["Mã nhân viên (đăng nhập)","Họ tên","Vai trò","Phạm vi","Trạng thái","Mật khẩu"];
+  const H=["Nhà máy","Xưởng","Chuyền","Vai trò","Tên","MSNV (đăng nhập)","Mật khẩu"];
   ws.addRow(H).eachCell(c=>{c.font={bold:true,name:"Arial"};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFDCE6F1"}};c.border=BD;c.alignment={horizontal:"center",vertical:"middle"}});
-  P.forEach(p=>{
-    const sc=p.role==="admin"?"Toàn bộ":(S.filter(x=>x.user_id===p.user_id).map(s=>scopeLabel({factory:s.factory,unit:s.unit,group:s.group_name})).join("; ")||"(chưa giao)");
-    const r=ws.addRow([p.username,p.display_name||"",RL[p.role]||p.role,sc,p.active?"Đang dùng":"Đã khóa",credsLog[p.username]||""]);
+  const ALL="Tất cả",jn=a=>[...a].sort((x,y)=>x.localeCompare(y,"vi",{numeric:true})).join(", ");
+  const info=p=>{if(p.role==="admin")return{f:ALL,u:ALL,g:ALL,o:0};
+    const L=S.filter(x=>x.user_id===p.user_id);if(!L.length)return{f:"(chưa giao)",u:"",g:"",o:2};
+    const F=new Set(),Un=new Set(),G=new Set();
+    L.forEach(s=>{if(s.factory){F.add(s.factory);Un.add(ALL);G.add(ALL)}else{F.add(factoryOf(s.unit));Un.add(s.unit);G.add(s.group_name||ALL)}});
+    return{f:jn(F),u:jn(Un),g:jn(G),o:1}};
+  const rk={admin:0,subadmin:1,editor:2,viewer:3},cmp=(x,y)=>String(x).localeCompare(String(y),"vi",{numeric:true});
+  const rows=P.map(p=>({p,i:info(p)})).sort((A,B)=>(A.i.o-B.i.o)||cmp(A.i.f,B.i.f)||cmp(A.i.u,B.i.u)||cmp(A.i.g,B.i.g)||((rk[A.p.role]??9)-(rk[B.p.role]??9))||cmp(A.p.display_name||"",B.p.display_name||"")||cmp(A.p.username,B.p.username));
+  rows.forEach(({p,i})=>{
+    const nm=p.display_name&&p.display_name!==p.username?p.display_name:"";
+    const r=ws.addRow([i.f,i.u,i.g,RL[p.role]||p.role,nm,p.username,credsLog[p.username]||""]);
     r.eachCell(c=>{c.font={name:"Arial"};c.border=BD});
   });
-  [24,26,12,46,12,18].forEach((w,i)=>ws.getColumn(i+1).width=w);
+  [14,16,24,12,26,20,18].forEach((w,i)=>ws.getColumn(i+1).width=w);
   ws.getRow(1).height=24;ws.views=[{state:"frozen",ySplit:1}];
   ws.addRow([]);
   const n=ws.addRow(["Ghi chú: mật khẩu chỉ hiện cho tài khoản vừa tạo/đặt lại trong phiên này; các tài khoản khác để trống vì hệ thống không lưu mật khẩu gốc. Tệp này chứa mật khẩu — hãy bảo quản cẩn thận."]);n.getCell(1).font={italic:true,name:"Arial",size:10};
