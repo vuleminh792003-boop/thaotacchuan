@@ -1300,7 +1300,7 @@ $("#imd").addEventListener("change",e=>{const t=e.target;if(!impData)return;if(t
 
 // ---- Cập nhật danh sách công nhân: file (theo mẫu "Tải file lên") là danh sách chuẩn của các xưởng có trong file, từ ngày hiệu lực
 let wlData=null;
-function planWL(sheets,eff,only,stopU){
+function planWL(sheets,eff,only,stopU,keepG){
   const P={newW:[],updW:[],gone:[],same:0,ops:[],units:[],skip:0,skipU:{}};
   const byEmp={};Object.values(allW).forEach(x=>{const k=String(x.empNo).trim();if(!byEmp[k])byEmp[k]=x});
   const inFile=new Map(),units=new Set();
@@ -1313,32 +1313,35 @@ function planWL(sheets,eff,only,stopU){
     WF.forEach(f=>{const v=w[f];if(v!=null&&String(v)!==String(ex[f]??"")){o[f]=v;ch.push(WL[f]+": "+(ex[f]||"—")+" → "+v)}});
     if(!!ex.moved!==!!w.moved){o.moved=!!w.moved;if(!w.moved){delete o.movedDate;delete o.movedNote}ch.push(w.moved?"nghỉ / chuyển đi (tô xám)":"quay lại làm việc")}
     if(ch.length){P.updW.push({w:ex,ch});P.ops.push([ex.id,o])}else P.same++});
-  if(!only)Object.values(allW).forEach(ex=>{if(ex.moved||!((stopU&&stopU.has(ex.unit))||units.has(ex.unit))||inFile.has(String(ex.empNo).trim()))return;if(!isSuper&&!canW(ex))return;
+  if(!only)Object.values(allW).forEach(ex=>{if(ex.moved||!((stopU&&stopU.has(ex.unit)&&!(keepG&&keepG.has(ex.unit+"|"+(ex.group||""))))||units.has(ex.unit))||inFile.has(String(ex.empNo).trim()))return;if(!isSuper&&!canW(ex))return;
     const o={...ex};delete o.id;o.moved=true;o.movedDate=addDays(eff,-1);o.movedNote="Không có trong danh sách mới từ "+eff.split("-").reverse().join("/");P.gone.push(ex);P.ops.push([ex.id,o])});
   return P}
 function drawWL(){
-  const{sheets,eff,only,stopU}=wlData,P=planWL(sheets,eff,only,stopU);wlData.P=P;
-  const cntU={};Object.values(allW).forEach(x=>{if(!x.moved&&(isSuper||canW(x)))cntU[x.unit]=(cntU[x.unit]||0)+1});
+  const{sheets,eff,only,stopU,keepG}=wlData,P=planWL(sheets,eff,only,stopU,keepG);wlData.P=P;const box=$("#imb").parentElement,st0=box.scrollTop;
+  const cntU={},cntG={};Object.values(allW).forEach(x=>{if(!x.moved&&(isSuper||canW(x))){cntU[x.unit]=(cntU[x.unit]||0)+1;const g=x.group||"";(cntG[x.unit]=cntG[x.unit]||{})[g]=(cntG[x.unit][g]||0)+1}});
   const extraU=Object.keys(cntU).filter(u=>!P.units.includes(u)).sort();
   const li=(a,f)=>a.slice(0,50).map(f).join("<br>")+(a.length>50?"<br>… và "+(a.length-50)+" mục khác":"");
   $("#imb").innerHTML=`<h3>🔄 Cập nhật danh sách công nhân</h3>
   <div class="row" style="margin:6px 0"><span class="ls" style="margin:0">Áp dụng từ ngày:</span><input type="date" id="wleff" value="${eff}"></div>
   <label class="ck"><input type="checkbox" id="wlonly" ${only?"checked":""}><span>Chỉ thêm và sửa, <b>không</b> ngừng theo dõi ai (dùng khi file chỉ có vài công nhân)</span></label>
-  ${extraU.length?`<div class="sh"><b>Xưởng không có trong file</b> — tick xưởng nào muốn <b>ngừng theo dõi</b> (không tick thì giữ nguyên):${extraU.map(u=>`<label class="ck"><input type="checkbox" data-wlu="${esc(u)}" ${stopU.has(u)&&!only?"checked":""} ${only?"disabled":""}><span>${esc(u)} <small style="color:var(--mute)">· ${cntU[u]} CN đang theo dõi</small></span></label>`).join("")}</div>`:""}
+  ${(extraU.length&&!only)?`<div class="sh"><b>Xưởng không có trong file</b> <small style="color:var(--mute)">— chọn tiếp tục hay ngừng theo dõi cho từng xưởng</small>${extraU.map(u=>{const st=stopU.has(u),gs=Object.keys(cntG[u]||{}).sort(),nStop=gs.filter(g=>!keepG.has(u+"|"+g)).reduce((a,g)=>a+cntG[u][g],0);
+    return `<div style="border:1px solid ${st?"#dc2626":"var(--ok)"};border-radius:10px;padding:8px 10px;margin-top:8px"><b>${esc(u)}</b> · ${cntU[u]} CN đang theo dõi
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0"><label class="ck" style="margin:0"><input type="radio" name="wlm-${esc(u)}" data-wlm="${esc(u)}" value="keep" ${st?"":"checked"}><span style="color:var(--ok);font-weight:700">✅ Tiếp tục theo dõi</span></label><label class="ck" style="margin:0"><input type="radio" name="wlm-${esc(u)}" data-wlm="${esc(u)}" value="stop" ${st?"checked":""}><span style="color:var(--bad);font-weight:700">⛔ Ngừng theo dõi</span></label></div>
+    ${st?`<div class="ls" style="margin:2px 0">Tick chuyền nào muốn <b>ngừng theo dõi</b> (bỏ tick = chuyền đó vẫn tiếp tục):</div>${gs.map(g=>`<label class="ck"><input type="checkbox" data-wlg="${esc(u+"|"+g)}" ${keepG.has(u+"|"+g)?"":"checked"}><span>${esc(g||"(chưa có chuyền)")} <small style="color:var(--mute)">· ${cntG[u][g]} CN</small></span></label>`).join("")}<div class="ls" style="color:var(--bad)">→ Sẽ ngừng ${nStop} CN, tiếp tục ${cntU[u]-nStop} CN</div>`:`<div class="ls" style="color:var(--ok)">→ Giữ nguyên ${cntU[u]} CN, không thay đổi</div>`}</div>`}).join("")}</div>`:""}
   ${probHtml(wlData.probs||[],Object.keys(P.skipU).map(u=>PRB("warn","","",P.skipU[u]+" công nhân xưởng "+u+" nằm ngoài phạm vi của tài khoản — bị bỏ qua","Dùng tài khoản Admin lớn, hoặc nhờ Admin lớn giao xưởng "+u+" cho bạn rồi tải lại",u)))}<div class="sh"><b>Xưởng trong file:</b> ${P.units.map(esc).join(", ")||"—"}</div>
   <div class="sh"><b>Công nhân</b><div>Mới: <b>${P.newW.length}</b> · Thay đổi: <b>${P.updW.length}</b> · Không đổi: ${P.same} · <b style="color:var(--bad)">Không còn trong danh sách: ${P.gone.length}</b></div>
   ${P.newW.length?`<div class="ls" style="max-height:120px;overflow:auto"><b>Mới:</b><br>${li(P.newW,w=>"• "+esc(w.name||w.empNo)+" ("+esc(w.empNo)+") — "+esc(w.unit)+(w.group?" › "+esc(w.group):""))}</div>`:""}
   ${P.updW.length?`<div class="ls" style="max-height:160px;overflow:auto"><b>Thay đổi:</b><br>${li(P.updW,x=>"• <b>"+esc(x.w.name)+"</b> ("+esc(x.w.empNo)+"): "+esc(x.ch.join("; ")))}</div>`:""}
   ${P.gone.length?`<div class="ls" style="max-height:160px;overflow:auto;color:var(--bad)"><b>Sẽ ngừng theo dõi từ ${esc(eff.split("-").reverse().join("/"))} (dữ liệu cũ vẫn giữ):</b><br>${li(P.gone,x=>"• "+esc(x.name)+" ("+esc(x.empNo)+") — "+esc(x.unit)+(x.group?" › "+esc(x.group):""))}</div>`:""}</div>
   ${P.skip?`<div class="sh" style="border-color:#f59e0b;background:#fef3c7;color:#78350f"><b>⚠ ${P.skip} CN bị bỏ qua vì nằm ngoài phạm vi của tài khoản này</b><div class="ls" style="color:inherit">${Object.keys(P.skipU).sort().map(u=>esc(u)+": "+P.skipU[u]+" CN").join(" · ")}</div><div class="ls" style="color:inherit">Xưởng mới hoặc xưởng chưa được giao thì chỉ <b>Admin lớn</b> mới thêm được. Hãy đăng nhập Admin lớn, hoặc nhờ Admin lớn giao xưởng đó cho bạn trước.</div></div>`:""}
-  <div class="row" style="margin-top:10px"><button class="pri" id="wlok" ${P.ops.length?"":"disabled"}>Áp dụng (${P.ops.length} thay đổi)</button><button id="impNo">Hủy</button></div>`}
+  <div class="row" style="margin-top:10px"><button class="pri" id="wlok" ${P.ops.length?"":"disabled"}>Áp dụng (${P.ops.length} thay đổi)</button><button id="impNo">Hủy</button></div>`;box.scrollTop=st0}
 $("#fwl").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
   if(!isAdm){toast("Chỉ quản trị mới cập nhật danh sách");return}
   toast("Đang đọc file…");
   const pre=basicFileCheck(f);if(pre.length){showProblems("Không đọc được file",pre);return}
   try{const all=await readImport(f),sh=all.filter(s=>s.workers.length);if(!sh.length){showProblems("Không tải được file",all.probs);return}
-    wlData={sheets:sh,eff:date,only:false,stopU:new Set(),probs:all.probs};drawWL();$("#imd").classList.add("show")}catch(err){showProblems("Không đọc được file",[friendlyErr(err)])}};
-$("#imd").addEventListener("change",e=>{const t=e.target;if(t.id==="wleff"&&wlData&&t.value){wlData.eff=t.value;drawWL()}if(t.id==="wlonly"&&wlData){wlData.only=t.checked;drawWL()}if(t.dataset.wlu&&wlData){t.checked?wlData.stopU.add(t.dataset.wlu):wlData.stopU.delete(t.dataset.wlu);drawWL()}});
+    wlData={sheets:sh,eff:date,only:false,stopU:new Set(),keepG:new Set(),probs:all.probs};drawWL();$("#imd").classList.add("show")}catch(err){showProblems("Không đọc được file",[friendlyErr(err)])}};
+$("#imd").addEventListener("change",e=>{const t=e.target;if(t.id==="wleff"&&wlData&&t.value){wlData.eff=t.value;drawWL()}if(t.id==="wlonly"&&wlData){wlData.only=t.checked;drawWL()}if(t.dataset.wlm&&wlData){t.value==="stop"?wlData.stopU.add(t.dataset.wlm):wlData.stopU.delete(t.dataset.wlm);drawWL()}if(t.dataset.wlg&&wlData){t.checked?wlData.keepG.delete(t.dataset.wlg):wlData.keepG.add(t.dataset.wlg);drawWL()}});
 $("#imd").addEventListener("click",async e=>{if(e.target.id!=="wlok"||!wlData)return;
   const P=wlData.P,btn=e.target;btn.disabled=true;let n=0;
   try{for(const[id,o]of P.ops){await db.collection("workers").doc(id).set(o);allW[id]={id,...o};btn.textContent="Đang lưu "+(++n)+"/"+P.ops.length}
