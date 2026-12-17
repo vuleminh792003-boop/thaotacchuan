@@ -353,7 +353,7 @@ async function makeTpl(kind){
 }
 function adminUI(){
   const A=isAdm;
-  $("#imb").innerHTML=`<h3>${A?"Admin":"Menu"} <small style="font-weight:400;color:var(--mute)">· ${ME.role==="admin"?"Quản trị":ME.role==="subadmin"?"Admin nhỏ":ME.role==="editor"?"Nhập liệu":"Chỉ xem"}</small></h3><div class="admg"><button data-adm="vo">📊 Tổng quan</button><button data-adm="vg">🖼 Ảnh công nhân</button><button data-adm="ve">📈 Hiệu quả dự án</button>${A?`<button class="up" data-adm-wl="1">⬆ Cập nhật danh sách công nhân</button><button class="up" data-adm="imp">⬆ Tải file lên (cập nhật dữ liệu)</button><button class="pri" data-adm-tpl="1">⬇ Template — tải file mẫu</button><button class="pri" data-adm="report">⬇ Báo cáo tổng hợp (.xlsx)</button><button class="pri" data-adm="effrep">⬇ Hiệu quả dự án (.xlsx)</button><button data-adm-users="1">👥 Người dùng &amp; phân quyền</button><button data-adm-plan="1">🎯 PLAN theo ngày (sheet SUM)</button>`:""}<button data-adm-mypw="1">🔑 Đổi mật khẩu của tôi</button><button data-adm-out="1" style="color:var(--bad)">🚪 Đăng xuất</button></div><div class="row"><button id="impNo">Đóng</button></div>`;
+  $("#imb").innerHTML=`<h3>${A?"Admin":"Menu"} <small style="font-weight:400;color:var(--mute)">· ${ME.role==="admin"?"Quản trị":ME.role==="subadmin"?"Admin nhỏ":ME.role==="editor"?"Nhập liệu":"Chỉ xem"}</small></h3><div class="admg"><button data-adm="vo">📊 Tổng quan</button><button data-adm="vg">🖼 Ảnh công nhân</button><button data-adm="ve">📈 Hiệu quả dự án</button>${A?`<button class="up" data-adm-wl="1">⬆ Cập nhật danh sách công nhân</button><button class="up" data-adm="imp">⬆ Tải file lên (cập nhật dữ liệu)</button><button class="pri" data-adm-tpl="1">⬇ Template — tải file mẫu</button><button class="pri" data-adm="report">⬇ Báo cáo tổng hợp (.xlsx)</button><button class="pri" data-adm="effrep">⬇ Hiệu quả dự án (.xlsx)</button><button data-adm-users="1">👥 Người dùng &amp; phân quyền</button><button data-adm-stop="1">⏯ Ngừng / bật lại theo dõi</button><button data-adm-plan="1">🎯 PLAN theo ngày (sheet SUM)</button>`:""}<button data-adm-mypw="1">🔑 Đổi mật khẩu của tôi</button><button data-adm-out="1" style="color:var(--bad)">🚪 Đăng xuất</button></div><div class="row"><button id="impNo">Đóng</button></div>`;
   $("#imd").classList.add("show")}
 $("#admb").onclick=adminUI;
 document.addEventListener("click",e=>{const b=e.target.closest("[data-ne]");if(!b)return;const id=b.dataset.ne,w=workers[id];if(!w)return;const r=records[rid(date,id)]||{};
@@ -369,6 +369,7 @@ $("#imd").addEventListener("click",e=>{
   if(e.target.closest("[data-adm-mypw]")){myPwUI();return}
   if(e.target.closest("[data-adm-users]")){usersUI();return}
   if(e.target.closest("[data-adm-plan]")){planUI();return}
+  if(e.target.closest("[data-adm-stop]")){stS=null;stUI();return}
   if(e.target.closest("[data-adm-tpl]")){tplUI();return}
   if(e.target.closest("[data-adm-wl]")){$("#imd").classList.remove("show");$("#fwl").click();return}
   const a=e.target.closest("[data-adm]");if(!a)return;const k=a.dataset.adm;$("#imd").classList.remove("show");$("#"+k).click()});
@@ -1391,6 +1392,53 @@ $("#imd").addEventListener("click",async e=>{if(e.target.id!=="wlok"||!wlData)re
     applyScope();render();wlData=null;
     $("#imb").innerHTML=`<h3>✅ Đã cập nhật danh sách công nhân</h3><div class="sh">Mới: <b>${P.newW.length}</b> · Thay đổi: <b>${P.updW.length}</b> · Ngừng theo dõi: <b>${P.gone.length}</b> · Không đổi: ${P.same}</div><div class="row" style="margin-top:10px"><button class="pri" id="impNo">Đóng</button></div>`}
   catch(er){btn.disabled=false;btn.textContent="Lỗi: "+er.message+" — thử lại"}});
+// ===== Ngừng / bật lại theo dõi: tick theo Nhà máy > Xưởng > Chuyền > Công nhân =====
+let stS=null;
+function stUI(){
+  if(!stS)stS={tab:"on",eff:date,sel:new Set(),open:new Set(),q:""};
+  const S=stS,off=S.tab==="off",box=$("#imb").parentElement,st0=box.scrollTop;
+  const all=Object.values(allW).filter(w=>isSuper||canW(w)),nOn=all.filter(w=>!w.moved).length,nOff=all.length-nOn;
+  const q=stripN(S.q||""),ws=all.filter(w=>!!w.moved===off&&(!q||stripN((w.name||"")+" "+w.empNo).includes(q)));
+  const T={};ws.forEach(w=>{const f=factoryOf(w.unit),g=w.group||"";(((T[f]=T[f]||{})[w.unit]=T[f][w.unit]||{})[g]=T[f][w.unit][g]||[]).push(w)});
+  const map={},ids=a=>a.map(w=>w.id);
+  const chk=(key,list,label,extra)=>{map[key]=list;const n=list.filter(id=>S.sel.has(id)).length;
+    return `<label class="ck" style="margin:0"><input type="checkbox" data-sn="${esc(key)}" ${n&&n===list.length?"checked":""} ${n&&n<list.length?'data-ind="1"':""}><span><b>${label}</b> <small style="color:var(--mute)">· ${list.length} CN${n?" · đã chọn "+n:""}</small></span></label>`};
+  const det=(key,head,body,pad)=>`<details data-sk="${esc(key)}" ${(S.open.has(key)||q)?"open":""} style="margin:4px 0 0 ${pad}px"><summary style="cursor:pointer;padding:4px 0">${head}</summary>${(S.open.has(key)||q)?body:""}</details>`;
+  let tree="";
+  Object.keys(T).sort().forEach(f=>{const fw=[].concat(...Object.values(T[f]).map(o=>[].concat(...Object.values(o))));
+    tree+=det("f|"+f,chk("f|"+f,ids(fw),"Nhà máy "+f.replace(/^reg/i,"")),
+      Object.keys(T[f]).sort().map(un=>{const uw=[].concat(...Object.values(T[f][un]));
+        return det("u|"+un,chk("u|"+un,ids(uw),esc(un)),
+          Object.keys(T[f][un]).sort().map(g=>{const gw=T[f][un][g];
+            return det("g|"+un+"|"+g,chk("g|"+un+"|"+g,ids(gw),esc(g||"(chưa có chuyền)")),
+              gw.map(w=>`<label class="ck" style="margin:2px 0 2px 4px"><input type="checkbox" data-sw="${esc(w.id)}" ${S.sel.has(w.id)?"checked":""}><span>${esc(w.name||w.empNo)} <small style="color:var(--mute)">· ${esc(w.empNo)}${off&&w.movedDate?" · ngừng từ "+esc(addDays(w.movedDate,1).split("-").reverse().join("/")):""}</small></span></label>`).join(""),16)}).join(""),16)}).join(""),0)});
+  const n=S.sel.size;
+  $("#imb").innerHTML=`<div data-stroot="1"><h3>⏯ Ngừng / bật lại theo dõi</h3>
+  <div class="row" style="margin:6px 0"><button class="${off?"":"pri"}" data-sttab="on">Đang theo dõi (${nOn})</button><button class="${off?"pri":""}" data-sttab="off">Đã ngừng (${nOff})</button></div>
+  ${off?`<div class="ls">Tick công nhân (hoặc cả chuyền / xưởng) muốn <b>bật lại theo dõi</b>.</div>`:`<div class="row" style="margin:6px 0"><span class="ls" style="margin:0">Ngừng từ ngày:</span><input type="date" id="stdate" value="${S.eff}"></div>`}
+  <input id="stq" type="search" placeholder="Tìm tên hoặc mã NV…" value="${esc(S.q||"")}" style="width:100%;margin:6px 0;font:inherit;border:1px solid var(--line);background:var(--card);color:inherit;border-radius:8px;padding:8px">
+  <div>${tree||`<div class="ls">Không có công nhân nào.</div>`}</div>
+  <div class="row" style="margin-top:10px;position:sticky;bottom:0"><button class="${off?"up":"pri"}" id="stgo" style="${off?"":"background:var(--bad)"}" ${n?"":"disabled"}>${off?"✅ Bật lại theo dõi":"⛔ Ngừng theo dõi"} (${n} CN)</button>${n?`<button id="stclr">Bỏ chọn</button>`:""}<button id="impNo">Đóng</button></div></div>`;
+  stS.map=map;$("#imb").querySelectorAll("[data-ind]").forEach(i=>i.indeterminate=true);box.scrollTop=st0;$("#imd").classList.add("show")}
+document.addEventListener("toggle",e=>{const d=e.target;if(!stS||!d.dataset||!d.dataset.sk||!$("#imb").querySelector("[data-stroot]"))return;const k=d.dataset.sk,had=stS.open.has(k);if(d.open===had)return;d.open?stS.open.add(k):stS.open.delete(k);stUI()},true);
+$("#imd").addEventListener("change",e=>{const t=e.target;if(!stS||!$("#imb").querySelector("[data-stroot]"))return;
+  if(t.id==="stdate"&&t.value){stS.eff=t.value;return}
+  if(t.dataset.sw){t.checked?stS.sel.add(t.dataset.sw):stS.sel.delete(t.dataset.sw);stUI();return}
+  if(t.dataset.sn){const l=stS.map[t.dataset.sn]||[],allOn=l.length&&l.every(id=>stS.sel.has(id));l.forEach(id=>allOn?stS.sel.delete(id):stS.sel.add(id));stUI()}});
+$("#imd").addEventListener("input",e=>{if(e.target.id!=="stq"||!stS)return;stS.q=e.target.value;stUI();const i=$("#stq");i.focus();i.setSelectionRange(i.value.length,i.value.length)});
+$("#imd").addEventListener("click",async e=>{if(!stS||!$("#imb").querySelector("[data-stroot]"))return;const t=e.target;
+  const tb=t.closest("[data-sttab]");if(tb){stS.tab=tb.dataset.sttab;stS.sel=new Set();stS.open=new Set();stUI();return}
+  if(t.id==="stclr"){stS.sel=new Set();stUI();return}
+  if(t.id!=="stgo")return;
+  const off=stS.tab==="off",list=[...stS.sel].map(id=>allW[id]).filter(w=>w&&(isSuper||canW(w))),eff=stS.eff||date,dm=eff.split("-").reverse().join("/");
+  if(!list.length)return;
+  if(!confirm(off?"Bật lại theo dõi "+list.length+" công nhân?":"Ngừng theo dõi "+list.length+" công nhân từ ngày "+dm+"?\n(Dữ liệu cũ vẫn được giữ.)"))return;
+  t.disabled=true;let n=0;
+  try{for(const w of list){const o={...w};delete o.id;
+      if(off){delete o.moved;delete o.movedDate;delete o.movedNote}else{o.moved=true;o.movedDate=addDays(eff,-1);o.movedNote="Ngừng theo dõi thủ công từ "+dm}
+      await db.collection("workers").doc(w.id).set(o);allW[w.id]={id:w.id,...o};t.textContent="Đang lưu "+(++n)+"/"+list.length}
+    applyScope();render();stS.sel=new Set();stUI();toast((off?"Đã bật lại theo dõi ":"Đã ngừng theo dõi ")+n+" công nhân",3000)}
+  catch(er){t.disabled=false;t.textContent="Lỗi: "+er.message+" — thử lại"}});
 $("#imp").addEventListener("click",e=>{if(!isAdm){e.stopImmediatePropagation();e.preventDefault();toast("Chỉ quản trị mới tải file lên")}},true);
 $("#report").onclick=()=>report().catch(e=>toast("Lỗi: "+e.message));
 $("#effrep").onclick=()=>reportEff().catch(e=>toast("Lỗi: "+e.message));
