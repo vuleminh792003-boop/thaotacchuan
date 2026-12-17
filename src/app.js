@@ -1141,8 +1141,12 @@ function fixFor(w){w=String(w);
   if(/Chuyền .* chưa có/i.test(w))return "Ghi đúng tên chuyền như trong file công nhân (vd 201S17+18) hoặc tick ở màn hình ✎ Sửa.";
   if(/Nhà máy/i.test(w))return "Ghi nhà máy dạng reg2 hoặc chỉ số 2.";
   return "Kiểm tra lại dòng này trong file."}
-function probHtml(list){lastProb=list||[];if(!lastProb.length)return"";
-  const E=lastProb.filter(x=>x.level==="error"),W=lastProb.filter(x=>x.level!=="error");
+// các cảnh báo của bước so khớp (mã trùng, tên khác…) cũng đưa vào danh sách lỗi tải về
+const warnToProb=m=>{m=String(m);const code=(m.match(/Mã (\w+)/)||[])[1]||"";
+  const fix=/xuất hiện \d+ lần/.test(m)?"Mỗi mã nhân viên chỉ nên có một dòng. Xóa dòng trùng, hoặc sửa mã/xưởng cho đúng người rồi tải lại (hoặc tick \"đã kiểm tra\" nếu đúng là một người).":/đang có \d+ công nhân trùng mã/.test(m)?"Trong app đang có nhiều công nhân cùng mã. Xóa hoặc sửa mã công nhân trùng trước, rồi tải lại.":/tên trong app là/.test(m)?"Nếu là cùng một người (chỉ sửa tên) thì tick \"đã kiểm tra\" để áp dụng. Nếu là người khác thì sửa mã nhân viên trong file.":"Kiểm tra lại mã nhân viên này trong file.";
+  return PRB("warn","","",m,fix,code)};
+function probHtml(list,extra){list=list||[];lastProb=[...list,...(extra||[])];if(!lastProb.length)return"";
+  const E=list.filter(x=>x.level==="error"),W=list.filter(x=>x.level!=="error");
   const li=x=>`<div class="ls" style="color:inherit;margin:4px 0">• ${x.sheet?`<b>${esc(x.sheet)}</b>`:""}${x.row?` · dòng ${x.row}`:""}${x.sheet||x.row?": ":""}${esc(x.msg)}${x.val?` <code>${esc(x.val)}</code>`:""}<br><span style="color:var(--ok)">→ Cách sửa: ${esc(x.fix)}</span></div>`;
   const cap=a=>a.slice(0,30).map(li).join("")+(a.length>30?`<div class="ls" style="color:inherit">… và ${a.length-30} mục khác (bấm "Tải danh sách lỗi" để xem đủ)</div>`:"");
   return (E.length?`<div class="sh" style="border-color:#dc2626;background:var(--badbg);color:var(--bad)"><b>⛔ ${E.length} lỗi — phần này KHÔNG được tải lên, cần sửa file</b>${cap(E)}</div>`:"")+
@@ -1255,7 +1259,7 @@ function drawImport(){
   const{sheets,sel,over,force}=impData,P=plan(sheets,sel,over,force);impData.P=P;
   $("#imb").innerHTML=`<h3>Cập nhật từ file Excel</h3>
   ${sheets.map((s,i)=>`<label class="ck"><input type="checkbox" data-sel="${i}" ${sel[i]?"checked":""}><span><b>${esc(s.name)}</b> — ${s.workers.length} CN, ${s.records.length} ô dữ liệu theo ngày</span></label>`).join("")}
-  ${structHtml(sheets,sel)}${probHtml(impData.probs)}
+  ${structHtml(sheets,sel)}${probHtml(impData.probs,P.warn.map(warnToProb))}
   ${P.warn.length?`<div class="sh" style="border-color:#f59e0b;background:#fef3c7;color:#78350f"><b>⚠ Cảnh báo — ${P.warn.length} trường hợp không thể tự phân định</b>${P.warn.slice(0,12).map(m=>`<div class="ls" style="color:inherit">• ${esc(m)}</div>`).join("")}${P.warn.length>12?`<div class="ls" style="color:inherit">… và ${P.warn.length-12} trường hợp khác</div>`:""}<div class="ls" style="color:inherit">${force?"Đang áp dụng cả các trường hợp này.":"Các trường hợp này CHƯA được cập nhật."}</div><label class="ck"><input type="checkbox" data-force="1" ${force?"checked":""}><span>Tôi đã kiểm tra, vẫn áp dụng các trường hợp cảnh báo</span></label></div>`:""}
   ${P.outScope?`<div class="ls" style="color:var(--bad)">${P.outScope} CN nằm ngoài phạm vi của bạn nên bị bỏ qua.</div>`:""}
   <div class="sh"><b>Công nhân</b><div>Mới: <b>${P.newW.length}</b> · Có thay đổi (theo mã NV): <b>${P.updW.length}</b> · Không đổi: ${P.same}</div>
@@ -1321,7 +1325,7 @@ function drawWL(){
   <div class="row" style="margin:6px 0"><span class="ls" style="margin:0">Áp dụng từ ngày:</span><input type="date" id="wleff" value="${eff}"></div>
   <label class="ck"><input type="checkbox" id="wlonly" ${only?"checked":""}><span>Chỉ thêm và sửa, <b>không</b> ngừng theo dõi ai (dùng khi file chỉ có vài công nhân)</span></label>
   ${extraU.length?`<div class="sh"><b>Xưởng không có trong file</b> — tick xưởng nào muốn <b>ngừng theo dõi</b> (không tick thì giữ nguyên):${extraU.map(u=>`<label class="ck"><input type="checkbox" data-wlu="${esc(u)}" ${stopU.has(u)&&!only?"checked":""} ${only?"disabled":""}><span>${esc(u)} <small style="color:var(--mute)">· ${cntU[u]} CN đang theo dõi</small></span></label>`).join("")}</div>`:""}
-  ${probHtml(wlData.probs||[])}<div class="sh"><b>Xưởng trong file:</b> ${P.units.map(esc).join(", ")||"—"}</div>
+  ${probHtml(wlData.probs||[],Object.keys(P.skipU).map(u=>PRB("warn","","",P.skipU[u]+" công nhân xưởng "+u+" nằm ngoài phạm vi của tài khoản — bị bỏ qua","Dùng tài khoản Admin lớn, hoặc nhờ Admin lớn giao xưởng "+u+" cho bạn rồi tải lại",u)))}<div class="sh"><b>Xưởng trong file:</b> ${P.units.map(esc).join(", ")||"—"}</div>
   <div class="sh"><b>Công nhân</b><div>Mới: <b>${P.newW.length}</b> · Thay đổi: <b>${P.updW.length}</b> · Không đổi: ${P.same} · <b style="color:var(--bad)">Không còn trong danh sách: ${P.gone.length}</b></div>
   ${P.newW.length?`<div class="ls" style="max-height:120px;overflow:auto"><b>Mới:</b><br>${li(P.newW,w=>"• "+esc(w.name||w.empNo)+" ("+esc(w.empNo)+") — "+esc(w.unit)+(w.group?" › "+esc(w.group):""))}</div>`:""}
   ${P.updW.length?`<div class="ls" style="max-height:160px;overflow:auto"><b>Thay đổi:</b><br>${li(P.updW,x=>"• <b>"+esc(x.w.name)+"</b> ("+esc(x.w.empNo)+"): "+esc(x.ch.join("; ")))}</div>`:""}
