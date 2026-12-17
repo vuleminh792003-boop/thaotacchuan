@@ -1060,7 +1060,6 @@ async function trainerUI(keep){
   const find=id=>T.rows.find(r=>r.id===id),again=k=>trainerUI(k);
   const dt=$("#imb").querySelector("details.scl");if(dt)dt.ontoggle=()=>{U.scOpen=dt.open};
   $("#imb").querySelectorAll("details.scn").forEach(d=>d.ontoggle=()=>{d.open?U.exp.add(d.dataset.ex):U.exp.delete(d.dataset.ex)});
-  $("#ncodes").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("#nadd").click()}};
   $("#imb").oninput=e=>{const t=e.target;
     if(t.id==="tpw"){T.pw=t.value;return}
     if(t.dataset.tf){const[k,id]=t.dataset.tf.split(":"),r=find(id);if(!r)return;
