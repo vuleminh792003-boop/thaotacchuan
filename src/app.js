@@ -309,9 +309,51 @@ $("#vt").onclick=()=>{view="t";render()};$("#vg").onclick=()=>{view="g";render()
 $("#add").onclick=()=>{openId="__new";drawer()};
 $("#sbtn").onclick=()=>{const q2=$("#q");q2.hidden=!q2.hidden;if(!q2.hidden)q2.focus();else{q="";q2.value="";render()}};
 $("#back").onclick=()=>{view="t";if(unit==="ALL")unit=UNITS[0];grp="";optf="";render()};
+// ---- Template: file mẫu đúng định dạng app đọc được
+function tplUI(){
+  $("#imb").innerHTML=`<h3>📄 Template — tải file mẫu</h3>
+  <div class="admg"><button class="pri" data-tpl="wl">⬇ Template cập nhật danh sách công nhân</button><button class="pri" data-tpl="usr">⬇ Template danh sách user (trainer)</button><button class="pri" data-tpl="data">⬇ Template cập nhật dữ liệu (tải file lên)</button></div>
+  <div class="row"><button id="impNo">Đóng</button></div>`;
+  $("#imd").classList.add("show");
+  $("#imb").onclick=e=>{const b=e.target.closest("[data-tpl]");if(b)makeTpl(b.dataset.tpl).catch(er=>toast("Lỗi: "+(er.message||er)))}}
+async function makeTpl(kind){
+  const wb=new ExcelJS.Workbook(),F={name:"Arial"},FILL={type:"pattern",pattern:"solid",fgColor:{argb:"FFDCE6F1"}};
+  const hdr=c=>{c.font={bold:true,name:"Arial"};c.fill=FILL;c.border=BD;c.alignment={horizontal:"center",vertical:"middle",wrapText:true}};
+  const cell=c=>{c.font=F;c.border=BD};
+  const guide=(lines)=>{const g=wb.addWorksheet("Hướng dẫn");lines.forEach((l,i)=>{const c=g.getCell(i+1,1);c.value=l;c.font={name:"Arial",bold:i===0,size:i===0?13:11};c.alignment={wrapText:true,vertical:"top"}});g.getColumn(1).width=110};
+  let fname;
+  if(kind==="usr"){
+    fname="Template danh sách user.xlsx";
+    const ws=wb.addWorksheet("Danh sách trainer");
+    ws.addRow(["STT","Tên trainer","MSNV","Xưởng phụ trách","Chuyền phụ trách (bỏ trống nếu phụ trách nguyên xưởng)"]).eachCell(hdr);
+    [[1,"Thúy","100001","2U01",""],[2,"Thư","100002","2U02",""],[3,"Thu","100003","2U03","203S01 -> 203S05"],[4,"Lan","100004","2U01","201S05, 201S17+18"]].forEach(r=>ws.addRow(r).eachCell(cell));
+    [6,22,14,18,52].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.getRow(1).height=34;ws.views=[{state:"frozen",ySplit:1}];
+    guide(["Hướng dẫn: Template danh sách user (trainer)","• Xóa 4 dòng ví dụ rồi nhập danh sách thật. Giữ nguyên hàng tiêu đề.","• MSNV: mã nhân viên, cũng là tên đăng nhập. Chỉ gồm chữ và số, không khoảng trắng, không dấu.","• Xưởng phụ trách: ghi dạng 2U01. Có thể ghi nhiều xưởng, cách nhau dấu phẩy.","• Chuyền phụ trách: để TRỐNG nếu phụ trách cả xưởng. Ghi đúng tên chuyền như trong danh sách công nhân (vd 201S17+18).","• Nhiều chuyền: cách nhau dấu phẩy hoặc xuống dòng, vd \"201S05, 201S17+18\". Dải chuyền: \"203S01 -> 203S05\".","• Một người nhiều dòng (cùng MSNV): app gộp các phạm vi lại thành một tài khoản.","• Có thể chỉ điền Tên trainer và MSNV, phạm vi tick sau trong Admin → Người dùng & phân quyền.","• Tải lên tại: Admin → Người dùng & phân quyền → ⬆ Tải danh sách trainer."]);
+  }else{
+    const withData=kind==="data";
+    fname=withData?"Template cập nhật dữ liệu.xlsx":"Template cập nhật danh sách công nhân.xlsx";
+    const ws=wb.addWorksheet("2U01");
+    ws.getCell("A1").value=withData?"TEMPLATE CẬP NHẬT DỮ LIỆU — xóa các dòng ví dụ rồi nhập dữ liệu thật":"TEMPLATE CẬP NHẬT DANH SÁCH CÔNG NHÂN — xóa các dòng ví dụ rồi nhập danh sách thật";ws.getCell("A1").font={bold:true,name:"Arial",size:12};
+    ws.getCell("A2").value="Mỗi xưởng một sheet, tên sheet là mã xưởng (2U01, 2U02…). Xem sheet \"Hướng dẫn\".";ws.getCell("A2").font={italic:true,name:"Arial"};
+    const H=["Unit","Emp. No.","Emp.Name","Emp. Group","Opt","Style","SCP"];
+    H.forEach((h,i)=>{hdr(ws.getCell(4,i+1));ws.getCell(4,i+1).value=h;hdr(ws.getCell(5,i+1))});
+    ws.mergeCells(4,8,4,9);hdr(ws.getCell(4,8));ws.getCell(4,8).value="Người training";hdr(ws.getCell(4,9));
+    ws.getCell(5,8).value="Sup";ws.getCell(5,9).value="Trainer";hdr(ws.getCell(5,8));hdr(ws.getCell(5,9));
+    const d=todayStr().split("-").reverse().join("/");
+    if(withData){ws.mergeCells(4,10,4,14);hdr(ws.getCell(4,10));ws.getCell(4,10).value=d;["TT","Chất lượng","%Eff","Kết quả","Chú thích"].forEach((h,i)=>{ws.getCell(5,10+i).value=h;hdr(ws.getCell(5,10+i))});for(let c=11;c<=14;c++)hdr(ws.getCell(4,c))}
+    const S=[["2U01","100001","NGUYỄN VĂN A","201S05","Chắp sườn","ST-001","S","Nga","Thúy"],["2U01","100002","TRẦN THỊ B","201S05","Tra tay","ST-001","M","Nga","Thúy"],["2U01","100003","LÊ THỊ C","201S17+18","Tra tay","ST-002","N","Hằng","Thúy"]];
+    S.forEach((r,i)=>{const row=ws.getRow(6+i);r.forEach((v,k)=>{row.getCell(k+1).value=v});if(withData){row.getCell(10).value=2;row.getCell(11).value=4;row.getCell(12).value=0.85;row.getCell(12).numFmt="0%";row.getCell(13).value="V"}
+      for(let c=1;c<=(withData?14:9);c++)cell(row.getCell(c))});
+    [8,12,26,14,14,10,8,12,12,12,12,12,10,24].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.views=[{state:"frozen",xSplit:3,ySplit:5}];
+    guide(withData?["Hướng dẫn: Template cập nhật dữ liệu (Tải file lên)","• Dùng cho Admin → ⬆ Tải file lên. File vừa cập nhật công nhân vừa nhập dữ liệu theo ngày.","• Mỗi xưởng một sheet, tên sheet là mã xưởng (2U01…). Cột Unit ghi cùng mã xưởng.","• Cột Emp. No. là khóa: app so khớp công nhân theo mã này. Chỉ gồm chữ và số.","• Mỗi ngày là một khối 5 cột: TT (số điểm dừng), Chất lượng (0-5), %Eff, Kết quả (V hoặc X), Chú thích. Ô ngày ở hàng trên cùng của khối, dạng dd/mm/yyyy.","• Muốn thêm ngày: sao chép khối 5 cột sang phải và đổi ngày.","• %Eff nhập 85% hoặc 0.85. Công nhân nghỉ/chuyển đi: tô xám ô tên hoặc mã.","• Xóa 3 dòng ví dụ trước khi tải lên."]:["Hướng dẫn: Template cập nhật danh sách công nhân","• Dùng cho Admin → 🔄 Cập nhật danh sách công nhân. File là danh sách chuẩn của các xưởng có trong file.","• Mỗi xưởng một sheet, tên sheet là mã xưởng (2U01…). Cột Unit ghi cùng mã xưởng.","• Cột Emp. No. là khóa: app so khớp công nhân theo mã này. Chỉ gồm chữ và số, mỗi mã một dòng.","• Emp. Group là chuyền. Chuyền gộp ghi đúng như đang dùng (vd 201S17+18).","• Sup và Trainer nằm dưới tiêu đề \"Người training\".","• Công nhân không có trong file (thuộc xưởng có trong file) sẽ bị ngừng theo dõi từ ngày hiệu lực.","• Chỉ thêm vài người: tick ô \"Chỉ thêm và sửa, không ngừng theo dõi ai\" khi tải lên.","• Xóa 3 dòng ví dụ trước khi tải lên."]);
+  }
+  const buf=await wb.xlsx.writeBuffer();
+  await downloads.save({filename:fname,data:new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})});
+  toast("Đã tải "+fname,2500);
+}
 function adminUI(){
   const A=isAdm;
-  $("#imb").innerHTML=`<h3>${A?"Admin":"Menu"} <small style="font-weight:400;color:var(--mute)">· ${ME.role==="admin"?"Quản trị":ME.role==="subadmin"?"Admin nhỏ":ME.role==="editor"?"Nhập liệu":"Chỉ xem"}</small></h3><div class="admg"><button data-adm="vo">📊 Tổng quan</button><button data-adm="vg">🖼 Ảnh công nhân</button><button data-adm="ve">📈 Hiệu quả dự án</button>${A?`<button data-adm-wl="1">🔄 Cập nhật danh sách công nhân</button><button data-adm="imp">⬆ Tải file lên</button><button class="pri" data-adm="report">⬇ Báo cáo tổng hợp (.xlsx)</button><button class="pri" data-adm="effrep">⬇ Hiệu quả dự án (.xlsx)</button><button data-adm-users="1">👥 Người dùng &amp; phân quyền</button><button data-adm-plan="1">🎯 PLAN theo ngày (sheet SUM)</button>`:""}<button data-adm-mypw="1">🔑 Đổi mật khẩu của tôi</button><button data-adm-out="1" style="color:var(--bad)">🚪 Đăng xuất</button></div><div class="row"><button id="impNo">Đóng</button></div>`;
+  $("#imb").innerHTML=`<h3>${A?"Admin":"Menu"} <small style="font-weight:400;color:var(--mute)">· ${ME.role==="admin"?"Quản trị":ME.role==="subadmin"?"Admin nhỏ":ME.role==="editor"?"Nhập liệu":"Chỉ xem"}</small></h3><div class="admg"><button data-adm="vo">📊 Tổng quan</button><button data-adm="vg">🖼 Ảnh công nhân</button><button data-adm="ve">📈 Hiệu quả dự án</button>${A?`<div class="admh up">⬆ TẢI LÊN — đưa dữ liệu vào app</div><button class="up" data-adm-wl="1">⬆ Cập nhật danh sách công nhân</button><button class="up" data-adm="imp">⬆ Tải file lên (cập nhật dữ liệu)</button><button class="pri" data-adm-tpl="1">⬇ Template — tải file mẫu</button><div class="admh dn">⬇ TẢI XUỐNG — xuất ra file</div><button class="pri" data-adm="report">⬇ Báo cáo tổng hợp (.xlsx)</button><button class="pri" data-adm="effrep">⬇ Hiệu quả dự án (.xlsx)</button><div class="admh">⚙ QUẢN TRỊ</div><button data-adm-users="1">👥 Người dùng &amp; phân quyền</button><button data-adm-plan="1">🎯 PLAN theo ngày (sheet SUM)</button>`:""}<button data-adm-mypw="1">🔑 Đổi mật khẩu của tôi</button><button data-adm-out="1" style="color:var(--bad)">🚪 Đăng xuất</button></div><div class="row"><button id="impNo">Đóng</button></div>`;
   $("#imd").classList.add("show")}
 $("#admb").onclick=adminUI;
 document.addEventListener("click",e=>{const b=e.target.closest("[data-ne]");if(!b)return;const id=b.dataset.ne,w=workers[id];if(!w)return;const r=records[rid(date,id)]||{};
@@ -327,6 +369,7 @@ $("#imd").addEventListener("click",e=>{
   if(e.target.closest("[data-adm-mypw]")){myPwUI();return}
   if(e.target.closest("[data-adm-users]")){usersUI();return}
   if(e.target.closest("[data-adm-plan]")){planUI();return}
+  if(e.target.closest("[data-adm-tpl]")){tplUI();return}
   if(e.target.closest("[data-adm-wl]")){$("#imd").classList.remove("show");$("#fwl").click();return}
   const a=e.target.closest("[data-adm]");if(!a)return;const k=a.dataset.adm;$("#imd").classList.remove("show");$("#"+k).click()});
 $("#dr").onclick=e=>{if(e.target.id==="dr"){openId=null;$("#dr").classList.remove("show")}};
@@ -919,7 +962,7 @@ async function usersUI(keep){
    <button type="button" id="unos" class="${U.nos?"on":""}" ${nNo?"":"disabled"}>Chưa giao phạm vi (${nNo})</button>
    <label class="ck" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="usall"> Chọn tất cả</label>${ids.length?`<button type="button" id="udelsel" style="color:#fff;background:#dc2626;border-color:#dc2626;font-weight:600">🗑 Xóa (${ids.length})</button>`:""}</div>
   <div class="ulist2" id="ulist">${P.map(row).join("")||'<div class="ls">Chưa có người dùng.</div>'}</div>
-  <div class="row" style="margin-top:10px"><button id="utr" class="pri">⬆ Tải danh sách trainer (.xlsx)</button><button id="uexp">⬇ Xuất danh sách (.xlsx)</button><button id="impNo">Đóng</button></div>`;
+  <div class="row" style="margin-top:10px"><button id="utr" class="up">⬆ Tải danh sách trainer (.xlsx)</button><button id="uexp" class="pri">⬇ Xuất danh sách (.xlsx)</button><button id="impNo">Đóng</button></div>`;
   box.scrollTop=st;
   const msg=e=>toast("Lỗi: "+(e.message||e),3500),again=k=>usersUI(k);
   $("#imb").querySelectorAll("[data-sp]").forEach(sp=>scopeCascade(sp));

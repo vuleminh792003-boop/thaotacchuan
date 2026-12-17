@@ -271,3 +271,5 @@ input.gok{background:#dcfce7!important;border-color:#16a34a!important}
 .dnbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;background:#16a34a;color:#fff;border-radius:10px;padding:6px 10px;font-weight:700}
 .dnbar button{background:#fff;color:#15803d;border:0;font-weight:800;min-height:34px}
 .dnbar.lkd{background:#e5e7eb;color:#374151}.dnbar.lkd button{color:#374151}
+.admh{font-size:12px;font-weight:800;letter-spacing:.04em;margin:10px 0 -2px;color:var(--mute)}.admh.up{color:#16a34a}.admh.dn{color:var(--pri)}
+button.up{background:#16a34a!important;color:#fff!important;border-color:#16a34a!important;font-weight:700}
