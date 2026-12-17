@@ -1010,7 +1010,7 @@ const expandG=s=>{const m=s.match(/^(.*?)(\d+)\s*(?:->|→|~|đến)\s*(.*?)(\d+
   const out=[];for(let i=a;i<=b;i++)out.push(m[1].trim()+String(i).padStart(w,"0"));return out};
 async function readTrainers(file){
   const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());
-  const byKey=new Map();let found=0;
+  const byKey=new Map(),probs=[];let found=0;
   wb.eachSheet(ws=>{
     let hr=0,col={};
     for(let r=1;r<=15&&!hr;r++){const c={};ws.getRow(r).eachCell({includeEmpty:false},(cell,n)=>{const h=nzh(cv(cell));
@@ -1023,7 +1023,7 @@ async function readTrainers(file){
       const name=g("name")!=null?String(g("name")).trim():"",rawCode=g("code")!=null?String(g("code")).trim():"";
       if(!name&&!rawCode)continue;
       const code=cleanUser(rawCode),key=code||"n:"+name.toLowerCase();
-      const e=byKey.get(key)||{code,name,rawCode,scopes:[],warn:[]};byKey.set(key,e);
+      const e=byKey.get(key)||{code,name,rawCode,scopes:[],warn:[],sheet:ws.name};byKey.set(key,e);
       if(!e.name&&name)e.name=name;
       const add=s=>{if(!e.scopes.some(x=>JSON.stringify(x)===JSON.stringify(s)))e.scopes.push(s)};
       const units=splitU(g("unit")),groups=splitL(g("grp")).flatMap(expandG),fac=splitU(g("fac"));
@@ -1037,8 +1037,10 @@ async function readTrainers(file){
         (gs.length?gs:groups).forEach(x=>{add({unit:u,group_name:x});if(known.size&&!known.has(x))e.warn.push("Chuyền "+x+" chưa có trong dữ liệu "+u)})});
     }
   });
-  if(!found)throw new Error("Không thấy bảng có cột \"Tên trainer\" và \"MSNV\" trong file");
-  return [...byKey.values()].map((e,i)=>({id:"t"+i,sel:true,open:!e.code,pw:null,role:"editor",done:false,...e}));
+  if(!found){const r0=[];r0.probs=[PRB("error","","","Không thấy bảng có cột \"Tên trainer\" và \"MSNV\"","Dùng đúng file mẫu: hàng tiêu đề (trong 15 hàng đầu) có các cột Tên trainer, MSNV, Xưởng phụ trách, Chuyền phụ trách.")];return r0}
+  const rows=[...byKey.values()].map((e,i)=>({id:"t"+i,sel:true,open:!e.code,pw:null,role:"editor",done:false,...e}));
+  rows.forEach(e=>{if(!e.code)probs.push(PRB("warn",e.sheet,"","Trainer \""+e.name+"\" thiếu MSNV","Điền MSNV trong file, hoặc nhập ở màn hình ✎ Sửa (không có MSNV thì không tạo được tài khoản)"));else if(e.rawCode&&e.rawCode!==e.code)probs.push(PRB("warn",e.sheet,"","MSNV có ký tự không hợp lệ, app đổi thành \""+e.code+"\"","Dùng MSNV chỉ gồm chữ và số",e.rawCode));e.warn.forEach(w=>probs.push(PRB("warn",e.sheet,"",e.name+" ("+(e.code||"?")+"): "+w,fixFor(w))))});
+  rows.probs=probs;return rows;
 }
 let tState=null;
 async function trainerUI(keep){
@@ -1063,7 +1065,7 @@ async function trainerUI(keep){
   
   <div class="row" style="margin:6px 0"><span class="ls" style="margin:0">Mật khẩu mặc định:</span><input id="tpw" value="${esc(T.pw)}" style="width:130px"><span class="ls" style="margin:0">${nNew} tài khoản mới · ${nEx} đã có (chỉ bổ sung phạm vi)${nMiss?` · <b style="color:var(--bad)">${nMiss} thiếu MSNV</b>`:""}</span></div>
   ${T.msg?`<div class="sh" style="white-space:pre-line">${esc(T.msg)}</div>`:""}
-  <div class="ulist2">${T.rows.map(row).join("")}</div>
+  ${probHtml(T.probs||[])}<div class="ulist2">${T.rows.map(row).join("")}</div>
   <div class="row" style="margin-top:10px"><button class="pri" id="tgo" ${todo.length?"":"disabled"}>＋ Tạo tài khoản (${todo.filter(r=>r.code).length})</button><button id="tback">← Danh sách người dùng</button><button id="impNo">Đóng</button></div>`;
   box.scrollTop=st;
   $("#imb").querySelectorAll("[data-sp]").forEach(sp=>scopeCascade(sp));
@@ -1104,7 +1106,8 @@ async function trainerUI(keep){
 }
 $("#ftr").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
   toast("Đang đọc file…");
-  try{const rows=await readTrainers(f);tState={rows,pw:DEFPW,P:null,msg:""};$("#imd").classList.add("show");await trainerUI()}catch(er){toast("Không đọc được file: "+(er.message||er),4000)}};
+  const pre=basicFileCheck(f);if(pre.length){showProblems("Không đọc được file",pre);return}
+  try{const rows=await readTrainers(f);if(!rows.length){showProblems("Không tải được file",rows.probs&&rows.probs.length?rows.probs:[PRB("error","","","File không có trainer nào","Kiểm tra file có dòng dữ liệu dưới hàng tiêu đề")]);return}tState={rows,pw:DEFPW,P:null,msg:"",probs:rows.probs||[]};$("#imd").classList.add("show");await trainerUI()}catch(er){showProblems("Không đọc được file",[friendlyErr(er)])}};
 /*IMPORT*/
 // ---- import from Excel (same layout as the template)
 const norm=t=>String(t??"").toLowerCase().replace(/\s+/g," ").trim();
@@ -1121,6 +1124,40 @@ function isGrey(c){const f=c&&c.fill;if(!f||f.type!=="pattern"||f.pattern!=="sol
   if(g.argb){const h=String(g.argb).slice(-6),r=parseInt(h.slice(0,2),16),gg=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);return Math.max(r,gg,b)-Math.min(r,gg,b)<=14&&r>=0x70&&r<=0xE8}
   if(g.theme!=null){const t=g.tint||0;return (g.theme===0&&t<=-0.04)||(g.theme===1&&t>=0.2)}
   if(g.indexed!=null)return [22,23,55].includes(g.indexed);return false}
+// ---- Kiểm tra lỗi file Excel khi tải lên: mỗi vấn đề có vị trí (sheet/dòng) + cách sửa. "error" = phần đó không tải được; "warn" = vẫn tải được nhưng nên kiểm tra
+const PRB=(level,sheet,row,msg,fix,val)=>({level,sheet:sheet||"",row:row||"",val:val==null?"":String(val),msg,fix});
+let lastProb=[];
+function basicFileCheck(file){const p=[],n=String(file.name||"");
+  if(!/\.xlsx$/i.test(n))p.push(PRB("error","","","File \""+n+"\" không phải định dạng .xlsx","Mở file bằng Excel → File → Lưu thành (Save As) → chọn \"Excel Workbook (*.xlsx)\" rồi tải lại. File .xls, .csv, .numbers không dùng được."));
+  else if(!file.size)p.push(PRB("error","","","File rỗng (0 KB)","Chọn lại file; có thể file chưa tải xong hoặc chưa được lưu."));
+  return p}
+function friendlyErr(e){const m=String(e&&e.message||e);
+  if(/central directory|zip|corrupt|end of data|can.t find end|invalid signature/i.test(m))return PRB("error","","","File không đọc được: có thể bị hỏng hoặc không phải file .xlsx thật (đổi đuôi .xls/.csv thành .xlsx không có tác dụng)","Mở file bằng Excel rồi Lưu thành .xlsx mới và tải lại.");
+  if(/password|encrypt/i.test(m))return PRB("error","","","File đang đặt mật khẩu","Mở file bằng Excel, bỏ mật khẩu (File → Info → Protect Workbook), lưu lại rồi tải lại.");
+  return PRB("error","","","Không đọc được file ("+m+")","Mở file bằng Excel, Lưu thành bản mới (.xlsx) rồi tải lại. Nếu vẫn lỗi, gửi file cho người quản trị.")}
+function fixFor(w){w=String(w);
+  if(/không có xưởng/i.test(w))return "Điền xưởng phụ trách (dạng 2U01) trong file, hoặc tick phạm vi ở màn hình ✎ Sửa.";
+  if(/Xưởng .* không hợp lệ/i.test(w))return "Ghi xưởng dạng 2U01 (chữ số, chữ U, hai chữ số).";
+  if(/Chuyền .* chưa có/i.test(w))return "Ghi đúng tên chuyền như trong file công nhân (vd 201S17+18) hoặc tick ở màn hình ✎ Sửa.";
+  if(/Nhà máy/i.test(w))return "Ghi nhà máy dạng reg2 hoặc chỉ số 2.";
+  return "Kiểm tra lại dòng này trong file."}
+function probHtml(list){lastProb=list||[];if(!lastProb.length)return"";
+  const E=lastProb.filter(x=>x.level==="error"),W=lastProb.filter(x=>x.level!=="error");
+  const li=x=>`<div class="ls" style="color:inherit;margin:4px 0">• ${x.sheet?`<b>${esc(x.sheet)}</b>`:""}${x.row?` · dòng ${x.row}`:""}${x.sheet||x.row?": ":""}${esc(x.msg)}${x.val?` <code>${esc(x.val)}</code>`:""}<br><span style="color:var(--ok)">→ Cách sửa: ${esc(x.fix)}</span></div>`;
+  const cap=a=>a.slice(0,30).map(li).join("")+(a.length>30?`<div class="ls" style="color:inherit">… và ${a.length-30} mục khác (bấm "Tải danh sách lỗi" để xem đủ)</div>`:"");
+  return (E.length?`<div class="sh" style="border-color:#dc2626;background:var(--badbg);color:var(--bad)"><b>⛔ ${E.length} lỗi — phần này KHÔNG được tải lên, cần sửa file</b>${cap(E)}</div>`:"")+
+    (W.length?`<div class="sh" style="border-color:#f59e0b;background:#fef3c7;color:#78350f"><b>⚠ ${W.length} cảnh báo — vẫn tải được, nên kiểm tra</b>${cap(W)}</div>`:"")+
+    `<div class="row"><button type="button" data-probdl="1">⬇ Tải danh sách lỗi (.xlsx)</button></div>`}
+function showProblems(title,list){$("#imb").innerHTML=`<h3>${title}</h3>`+probHtml(list)+`<div class="row" style="margin-top:10px"><button class="pri" id="impNo">Đóng</button></div>`;$("#imd").classList.add("show")}
+async function exportProblems(){
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Lỗi file");
+  ws.addRow(["Mức","Sheet","Dòng","Giá trị","Vấn đề","Cách sửa"]).eachCell(c=>{c.font={bold:true,name:"Arial"};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFDCE6F1"}};c.border=BD});
+  lastProb.forEach(x=>{const r=ws.addRow([x.level==="error"?"Lỗi":"Cảnh báo",x.sheet,x.row,x.val,x.msg,x.fix]);r.eachCell(c=>{c.font={name:"Arial"};c.border=BD;c.alignment={wrapText:true,vertical:"top"}})});
+  [10,16,8,18,60,70].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.views=[{state:"frozen",ySplit:1}];
+  const buf=await wb.xlsx.writeBuffer();
+  await downloads.save({filename:todayStr().split("-").reverse().join("-")+" Danh sách lỗi file.xlsx",data:new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})});
+}
+document.addEventListener("click",e=>{if(e.target.closest("[data-probdl]"))exportProblems().catch(er=>toast("Lỗi: "+(er.message||er)))});
 function parseSheet(ws,nameMap){
   let hr=0,cols={};
   for(let r=1;r<=12&&!hr;r++){ws.getRow(r).eachCell({includeEmpty:false},(c,n)=>{if(norm(cv(c))==="emp. no.")hr=r})}
@@ -1136,16 +1173,18 @@ function parseSheet(ws,nameMap){
     if(!d)continue;const b={d,tt:c};
     for(let k=c;k<c+5;k++){const sh=norm(cv(sub.getCell(k)));if(k>c&&(sh==="tt"||sh==="số điểm dừng"))break;if(sh==="chất lượng")b.cl=k;else if(sh==="%eff")b.eff=k;else if(sh==="kết quả")b.kq=k;else if(sh==="chú thích"||sh==="ghi chú")b.note=k}
     blocks.push(b)}
-  const sn=String(ws.name).replace(/\s+/g,"").toUpperCase(),fromName=UNIT_RE.test(sn)?sn:null,workers=[],records=[];let invalid=0;
+  const sn=String(ws.name).replace(/\s+/g,"").toUpperCase(),fromName=UNIT_RE.test(sn)?sn:null,workers=[],records=[],probs=[],sheet=String(ws.name);let invalid=0;
+  if(!cols.unit&&!fromName)probs.push(PRB("error",sheet,hr,"Không có cột \"Unit\" và tên sheet cũng không phải mã xưởng (như 2U01)","Thêm cột Unit (ghi 2U01, 2U02…) ở hàng tiêu đề, hoặc đổi tên sheet thành mã xưởng."));
+  if(!cols.name)probs.push(PRB("warn",sheet,hr,"Không có cột \"Emp.Name\" — tên công nhân sẽ dùng mã nhân viên","Thêm cột Emp.Name."));if(!cols.group)probs.push(PRB("warn",sheet,hr,"Không có cột \"Emp. Group\" — công nhân sẽ không có chuyền","Thêm cột Emp. Group (tên chuyền)."));
   for(let r=hr+2;r<=ws.rowCount;r++){
     const row=ws.getRow(r),emp=cv(row.getCell(cols.empNo));if(emp==null)continue;
-    const empNo=String(typeof emp==="number"?emp:emp).trim();if(!/^\w+$/.test(empNo)||/^(total|sum)$/i.test(empNo))continue;
+    const empNo=String(typeof emp==="number"?emp:emp).trim();if(/^(total|sum)$/i.test(empNo))continue;if(!/^\w+$/.test(empNo)){probs.push(PRB("warn",sheet,r,"Mã nhân viên có ký tự không hợp lệ — dòng này bị bỏ qua","Mã chỉ gồm chữ và số, không có khoảng trắng hoặc dấu. Sửa ô Emp. No.",empNo));continue}
     const g=k=>cols[k]?cv(row.getCell(cols[k])):null;
     let nm=g("name");if(!nm&&nameMap)nm=nameMap[empNo]||null;
     const w={unit:fromName||String(g("unit")||"").replace(/\s+/g,"").toUpperCase(),empNo,name:nm?String(nm):null,group:g("group")?String(g("group")):null,opt:g("opt")?String(g("opt")):null,style:g("style")?String(g("style")):null,scp:g("scp")!=null?String(g("scp")):null,sup:g("sup")?String(g("sup")):null,trainer:g("trainer")?String(g("trainer")):null};
-    if(!w.unit||/^total$/i.test(w.unit)||/^sum$/i.test(w.unit))continue;
-    if(!UNIT_RE.test(w.unit)){invalid++;continue}
-    w.moved=!!((cols.name&&isGrey(row.getCell(cols.name)))||isGrey(row.getCell(cols.empNo)));workers.push(w);
+    if(/^total$/i.test(w.unit)||/^sum$/i.test(w.unit))continue;if(!w.unit){probs.push(PRB("warn",sheet,r,"Thiếu Unit — dòng này bị bỏ qua","Điền Unit (dạng 2U01) cho công nhân "+(w.name||empNo),empNo));continue}
+    if(!UNIT_RE.test(w.unit)){invalid++;probs.push(PRB("warn",sheet,r,"Unit không đúng dạng — dòng này bị bỏ qua","Sửa thành dạng 2U01 (chữ số, chữ U, hai chữ số).",w.unit));continue}
+    w.moved=!!((cols.name&&isGrey(row.getCell(cols.name)))||isGrey(row.getCell(cols.empNo)));if(cols.name&&!w.name)probs.push(PRB("warn",sheet,r,"Thiếu tên công nhân (dùng mã NV làm tên)","Điền ô Emp.Name",empNo));if(cols.group&&!w.group)probs.push(PRB("warn",sheet,r,"Thiếu chuyền","Điền ô Emp. Group",empNo));workers.push(w);
     blocks.forEach(b=>{
       const rec={date:b.d,unit:w.unit,empNo};let any=false;
       let tt=cv(row.getCell(b.tt));if(typeof tt==="string"){const m=tt.match(/^\s*(?:[^:\d|\/]*:\s*)?(\d+(?:[.,]\d+)?|–|-)\s*[|\/]\s*(?:[^:\d|\/]*:\s*)?(\d+(?:[.,]\d+)?|–|-)\s*$/);if(m){const f=x=>/^\d/.test(x)?parseFloat(x.replace(",",".")):null;rec.tt=f(m[1]);rec.tt2=f(m[2]);if(rec.tt!=null||rec.tt2!=null)any=true;tt=null}}
@@ -1157,14 +1196,15 @@ function parseSheet(ws,nameMap){
       if(b.note){const n=cv(row.getCell(b.note));if(n!=null){const t=String(n);rec.note=rec.note&&rec.note!==t?rec.note+" · "+t:t;any=true}}
       if(any)records.push(rec)});
   }
-  return{name:ws.name,workers,records,blocks:blocks.length,invalid};
+  return{name:ws.name,workers,records,blocks:blocks.length,invalid,probs};
 }
 let impData=null;
 async function readImport(file){
   const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());
   let nameMap=null;const s4=wb.getWorksheet("Sheet4");
   if(s4){nameMap={};s4.eachRow((row,n)=>{if(n>1){const a=cv(row.getCell(1)),b=cv(row.getCell(2));if(a!=null&&b)nameMap[String(a)]=String(b)}})}
-  const out=[];wb.eachSheet(ws=>{try{const p=parseSheet(ws,nameMap);if(p&&p.workers.length)out.push(p)}catch(e){}});
+  const out=[],probs=[];wb.eachSheet(ws=>{try{const p=parseSheet(ws,nameMap);if(!p)return;probs.push(...p.probs);if(p.workers.length)out.push(p);else if(!p.probs.some(x=>x.level==="error"))probs.push(PRB("warn",ws.name,"","Sheet có bảng nhưng không có dòng công nhân hợp lệ nào","Kiểm tra lại các cột Unit và Emp. No. của sheet này"))}catch(e){probs.push(PRB("warn",ws.name,"","Không đọc được sheet này ("+(e.message||e)+")","Kiểm tra sheet có bị hỏng hoặc có ô gộp lạ không; thử lưu lại bằng Excel"))}});
+  if(!out.length&&!probs.some(x=>x.level==="error"))probs.push(PRB("error","","","Không tìm thấy bảng công nhân nào (cần hàng tiêu đề có ô \"Emp. No.\")","Dùng đúng file mẫu: hàng tiêu đề gồm Unit, Emp. No., Emp.Name, Emp. Group, Opt… nằm trong 12 hàng đầu của sheet."));out.probs=probs;
   return out;
 }
 const WF=["unit","name","group","opt","style","scp","sup","trainer"],WL={unit:"xưởng",name:"tên",group:"chuyền",opt:"công đoạn",style:"style",scp:"SCP",sup:"Sup",trainer:"Trainer"};
@@ -1198,7 +1238,7 @@ function plan(sheets,sel,over,force){
   return P;
 }
 function showImport(sheets){
-  impData={sheets,sel:sheets.map(s=>UNIT_RE.test(String(s.name).replace(/\s+/g,"").toUpperCase())),over:true,force:false};drawImport();$("#imd").classList.add("show");
+  impData={sheets,sel:sheets.map(s=>UNIT_RE.test(String(s.name).replace(/\s+/g,"").toUpperCase())),over:true,force:false,probs:sheets.probs||[]};drawImport();$("#imd").classList.add("show");
 }
 // Cấu trúc nhà máy > xưởng > chuyền suy ra từ file (nhà máy = "reg" + chữ số đầu của Unit), đánh dấu phần chưa có trong app
 function structHtml(sheets,sel){
@@ -1215,7 +1255,7 @@ function drawImport(){
   const{sheets,sel,over,force}=impData,P=plan(sheets,sel,over,force);impData.P=P;
   $("#imb").innerHTML=`<h3>Cập nhật từ file Excel</h3>
   ${sheets.map((s,i)=>`<label class="ck"><input type="checkbox" data-sel="${i}" ${sel[i]?"checked":""}><span><b>${esc(s.name)}</b> — ${s.workers.length} CN, ${s.records.length} ô dữ liệu theo ngày</span></label>`).join("")}
-  ${structHtml(sheets,sel)}
+  ${structHtml(sheets,sel)}${probHtml(impData.probs)}
   ${P.warn.length?`<div class="sh" style="border-color:#f59e0b;background:#fef3c7;color:#78350f"><b>⚠ Cảnh báo — ${P.warn.length} trường hợp không thể tự phân định</b>${P.warn.slice(0,12).map(m=>`<div class="ls" style="color:inherit">• ${esc(m)}</div>`).join("")}${P.warn.length>12?`<div class="ls" style="color:inherit">… và ${P.warn.length-12} trường hợp khác</div>`:""}<div class="ls" style="color:inherit">${force?"Đang áp dụng cả các trường hợp này.":"Các trường hợp này CHƯA được cập nhật."}</div><label class="ck"><input type="checkbox" data-force="1" ${force?"checked":""}><span>Tôi đã kiểm tra, vẫn áp dụng các trường hợp cảnh báo</span></label></div>`:""}
   ${P.outScope?`<div class="ls" style="color:var(--bad)">${P.outScope} CN nằm ngoài phạm vi của bạn nên bị bỏ qua.</div>`:""}
   <div class="sh"><b>Công nhân</b><div>Mới: <b>${P.newW.length}</b> · Có thay đổi (theo mã NV): <b>${P.updW.length}</b> · Không đổi: ${P.same}</div>
@@ -1245,9 +1285,10 @@ async function applyImport(){
 $("#imp").onclick=()=>{$("#fimp").click()};
 $("#fimp").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
   toast("Đang đọc file…");
-  try{const sh=await readImport(f);if(!sh.length){toast("Không thấy bảng có cột “Emp. No.” trong file");return}showImport(sh);
+  const pre=basicFileCheck(f);if(pre.length){showProblems("Không đọc được file",pre);return}
+  try{const sh=await readImport(f);if(!sh.length){showProblems("Không tải được file",sh.probs);return}showImport(sh);
     // không có cảnh báo -> tự áp dụng luôn, không cần bấm thêm
-    if(!impData.P.warn.length&&impData.P.wops.length+impData.P.rops.length){await applyImport()}}catch(err){toast("Không đọc được file: "+err.message)}};
+    if(!impData.P.warn.length&&!impData.probs.length&&impData.P.wops.length+impData.P.rops.length){await applyImport()}}catch(err){showProblems("Không đọc được file",[friendlyErr(err)])}};
 $("#imd").addEventListener("click",e=>{
   if(e.target.id==="imd"||e.target.id==="impNo"){$("#imd").classList.remove("show");impData=null;return}
   if(e.target.id==="impOk"){applyImport();return}});
@@ -1280,7 +1321,7 @@ function drawWL(){
   <div class="row" style="margin:6px 0"><span class="ls" style="margin:0">Áp dụng từ ngày:</span><input type="date" id="wleff" value="${eff}"></div>
   <label class="ck"><input type="checkbox" id="wlonly" ${only?"checked":""}><span>Chỉ thêm và sửa, <b>không</b> ngừng theo dõi ai (dùng khi file chỉ có vài công nhân)</span></label>
   ${extraU.length?`<div class="sh"><b>Xưởng không có trong file</b> — tick xưởng nào muốn <b>ngừng theo dõi</b> (không tick thì giữ nguyên):${extraU.map(u=>`<label class="ck"><input type="checkbox" data-wlu="${esc(u)}" ${stopU.has(u)&&!only?"checked":""} ${only?"disabled":""}><span>${esc(u)} <small style="color:var(--mute)">· ${cntU[u]} CN đang theo dõi</small></span></label>`).join("")}</div>`:""}
-  <div class="sh"><b>Xưởng trong file:</b> ${P.units.map(esc).join(", ")||"—"}</div>
+  ${probHtml(wlData.probs||[])}<div class="sh"><b>Xưởng trong file:</b> ${P.units.map(esc).join(", ")||"—"}</div>
   <div class="sh"><b>Công nhân</b><div>Mới: <b>${P.newW.length}</b> · Thay đổi: <b>${P.updW.length}</b> · Không đổi: ${P.same} · <b style="color:var(--bad)">Không còn trong danh sách: ${P.gone.length}</b></div>
   ${P.newW.length?`<div class="ls" style="max-height:120px;overflow:auto"><b>Mới:</b><br>${li(P.newW,w=>"• "+esc(w.name||w.empNo)+" ("+esc(w.empNo)+") — "+esc(w.unit)+(w.group?" › "+esc(w.group):""))}</div>`:""}
   ${P.updW.length?`<div class="ls" style="max-height:160px;overflow:auto"><b>Thay đổi:</b><br>${li(P.updW,x=>"• <b>"+esc(x.w.name)+"</b> ("+esc(x.w.empNo)+"): "+esc(x.ch.join("; ")))}</div>`:""}
@@ -1290,8 +1331,9 @@ function drawWL(){
 $("#fwl").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
   if(!isAdm){toast("Chỉ quản trị mới cập nhật danh sách");return}
   toast("Đang đọc file…");
-  try{const sh=(await readImport(f)).filter(s=>s.workers.length);if(!sh.length){toast("Không thấy bảng có cột “Emp. No.” trong file");return}
-    wlData={sheets:sh,eff:date,only:false,stopU:new Set()};drawWL();$("#imd").classList.add("show")}catch(err){toast("Không đọc được file: "+err.message)}};
+  const pre=basicFileCheck(f);if(pre.length){showProblems("Không đọc được file",pre);return}
+  try{const all=await readImport(f),sh=all.filter(s=>s.workers.length);if(!sh.length){showProblems("Không tải được file",all.probs);return}
+    wlData={sheets:sh,eff:date,only:false,stopU:new Set(),probs:all.probs};drawWL();$("#imd").classList.add("show")}catch(err){showProblems("Không đọc được file",[friendlyErr(err)])}};
 $("#imd").addEventListener("change",e=>{const t=e.target;if(t.id==="wleff"&&wlData&&t.value){wlData.eff=t.value;drawWL()}if(t.id==="wlonly"&&wlData){wlData.only=t.checked;drawWL()}if(t.dataset.wlu&&wlData){t.checked?wlData.stopU.add(t.dataset.wlu):wlData.stopU.delete(t.dataset.wlu);drawWL()}});
 $("#imd").addEventListener("click",async e=>{if(e.target.id!=="wlok"||!wlData)return;
   const P=wlData.P,btn=e.target;btn.disabled=true;let n=0;
