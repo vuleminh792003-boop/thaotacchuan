@@ -863,6 +863,7 @@ function scopeChecklist(U,uid,selIn){
   const inp=(a,ok)=>ok?`<input type="checkbox" ${a}>`:'<span title="Ngoài phạm vi của bạn" style="opacity:.5">🔒</span>';
   const sel=selIn||U.newSel,pre=uid?uid+"#":"",fa=uid?`data-for="${uid}"`:"";
   const m={};Object.values(workers).forEach(w=>{const f=factoryOf(w.unit);m[f]=m[f]||{};m[f][w.unit]=m[f][w.unit]||new Set();if(w.group)m[f][w.unit].add(w.group)});
+  [...sel].forEach(k=>{const q=k.split("|"),u=q[1];if(q[0]==="F"){m[u]=m[u]||{}}else if(q[0]==="U"||q[0]==="G"){const f=factoryOf(u);m[f]=m[f]||{};m[f][u]=m[f][u]||new Set();if(q[0]==="G")m[f][u].add(q.slice(2).join("|"))}}); // hiện cả xưởng/chuyền đã chọn nhưng chưa có công nhân (vd xưởng mới từ file trainer)
   const sF=new Set([...sel].filter(x=>x[0]==="F").map(x=>x.slice(2))),sU=new Set([...sel].filter(x=>x[0]==="U").map(x=>x.slice(2)));
   const ck=k=>scEff(sel,k)?"checked":"",ex=k=>U.exp.has(pre+k)?"open":"";
   const body=Object.keys(m).sort().map(f=>`<details class="scn scf" data-ex="${pre}F|${f}" ${ex("F|"+f)}><summary><label>${inp(`data-nsel="F|${f}" ${fa} ${ck("F|"+f)}`,ME.covers({factory:f}))} <b>🏭 ${f}</b></label></summary>`+
@@ -1039,14 +1040,15 @@ async function trainerUI(keep){
   const ex=new Set(T.P.map(p=>p.username)),RL=RLALL;
   const sh=r=>r.scopes.length?scopeLabel({factory:r.scopes[0].factory,unit:r.scopes[0].unit,group:r.scopes[0].group_name}).replace(/^🏭 /,"").replace(/ \(cả (xưởng|nhà máy)\)/,"")+(r.scopes.length>1?" +"+(r.scopes.length-1):""):null;
   const status=r=>r.done?'<span class="badge" style="background:var(--okbg);color:var(--ok)">✓ Xong</span>':!r.code?'<span class="badge" style="background:var(--badbg);color:var(--bad)">Thiếu MSNV</span>':ex.has(r.code)?'<span class="badge" style="background:#fef3c7;color:#78350f">Đã có TK</span>':'<span class="badge" style="background:var(--okbg);color:var(--ok)">Mới</span>';
-  const chip=(s,rm)=>`<span class="badge" style="background:var(--bg);border:1px solid var(--line)">${esc(scopeLabel({factory:s.factory,unit:s.unit,group:s.group_name}))} <b data-trm="${rm}" style="cursor:pointer;color:var(--bad)"> ✕</b></span>`;
+  const TU=T.U=T.U||{exp:new Set(),scOpen:true,newSel:new Set()};
+  const rsel=r=>new Set(r.scopes.map(s=>s.factory?"F|"+s.factory:s.group_name?"G|"+s.unit+"|"+s.group_name:"U|"+s.unit));
   const row=r=>`<div class="ur ${r.done?"off":""}" data-tid="${r.id}"><div class="urh"><input type="checkbox" data-tsel="${r.id}" ${r.sel&&!r.done?"checked":""} ${r.done?"disabled":""}>
-    <div class="urn" data-topen="${r.id}"><b>${r.code?esc(r.code):"—"}</b> <small>${esc(r.name)}</small></div>
+    <div class="urn" data-topen="${r.id}"><b>${r.code?esc(r.code):"—"}</b> ${r.name?`<small>${esc(r.name)}</small>`:`<small style="color:var(--mute)">chưa có tên</small>`}</div>
     <span class="urs" data-topen="${r.id}">${sh(r)?esc(sh(r)):'<b style="color:var(--bad)">chưa có phạm vi</b>'}</span>${status(r)}
-    <button type="button" class="ed" data-topen="${r.id}">✎ Sửa</button></div>
-    ${r.open&&!r.done?`<div class="urb"><div class="row" style="margin-bottom:6px"><input data-tf="code:${r.id}" value="${esc(r.code)}" placeholder="MSNV (đăng nhập)" style="flex:1 1 120px"><input data-tf="name:${r.id}" value="${esc(r.name)}" placeholder="Họ tên" style="flex:1 1 140px"></div>
-      <div class="row" style="margin-bottom:6px"><input data-tf="pw:${r.id}" value="${esc(r.pw??T.pw)}" placeholder="Mật khẩu" style="width:130px"><select data-tf="role:${r.id}">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===r.role?"selected":""}>${v}</option>`).join("")}</select></div>
-      <div class="chips">${r.scopes.map((s,i)=>chip(s,r.id+"|"+i)).join("")||'<small style="color:var(--bad)">Chưa có phạm vi</small>'}</div>${scopePicker("t:"+r.id)}
+    ${r.open&&!r.done?`<button type="button" data-tsave="${r.id}" class="ed" style="background:var(--pri);color:#fff;border-color:var(--pri)">💾 Lưu</button><button type="button" data-tcancel="${r.id}" class="ed">Đóng</button>`:`<button type="button" class="ed" data-topen="${r.id}">✎ Sửa</button>`}</div>
+    ${r.open&&!r.done?`<div class="urb"><div class="row" style="margin-bottom:6px"><input data-tf="name:${r.id}" value="${esc(r.name)}" placeholder="Tên" style="flex:1 1 140px" autocomplete="off"><input data-tf="code:${r.id}" value="${esc(r.code)}" placeholder="Mã nhân viên" style="flex:1 1 120px" autocapitalize="off" autocomplete="off"></div>
+      <div class="row" style="margin-bottom:6px"><select data-tf="role:${r.id}">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===r.role?"selected":""}>${v}</option>`).join("")}</select><input data-tf="pw:${r.id}" value="${esc(r.pw??T.pw)}" placeholder="Mật khẩu" style="width:130px" autocomplete="off"></div>
+      ${scopeChecklist(TU,r.id,rsel(r))}
       ${r.warn.map(w=>`<div class="ls" style="color:#b45309;margin:2px 0">⚠ ${esc(w)}</div>`).join("")}</div>`:""}</div>`;
   const todo=T.rows.filter(r=>r.sel&&!r.done),nNew=todo.filter(r=>r.code&&!ex.has(r.code)).length,nEx=todo.filter(r=>r.code&&ex.has(r.code)).length,nMiss=T.rows.filter(r=>!r.done&&!r.code).length;
   $("#imb").innerHTML=`<h3>⬆ Danh sách trainer <small style="font-weight:400;color:var(--mute)">· ${T.rows.length} người nhận diện từ file</small></h3>
@@ -1058,20 +1060,23 @@ async function trainerUI(keep){
   box.scrollTop=st;
   $("#imb").querySelectorAll("[data-sp]").forEach(sp=>scopeCascade(sp));
   const find=id=>T.rows.find(r=>r.id===id),again=k=>trainerUI(k);
-  const dt=$("#imb").querySelector("details.scl");if(dt)dt.ontoggle=()=>{U.scOpen=dt.open};
-  $("#imb").querySelectorAll("details.scn").forEach(d=>d.ontoggle=()=>{d.open?U.exp.add(d.dataset.ex):U.exp.delete(d.dataset.ex)});
+  const dt=$("#imb").querySelector("details.scl");if(dt)dt.ontoggle=()=>{TU.scOpen=dt.open};
+  $("#imb").querySelectorAll("details.scn").forEach(d=>d.ontoggle=()=>{d.open?TU.exp.add(d.dataset.ex):TU.exp.delete(d.dataset.ex)});
   $("#imb").oninput=e=>{const t=e.target;
     if(t.id==="tpw"){T.pw=t.value;return}
     if(t.dataset.tf){const[k,id]=t.dataset.tf.split(":"),r=find(id);if(!r)return;
       if(k==="code"){r.code=cleanUser(t.value)}else if(k==="name")r.name=t.value;else if(k==="pw")r.pw=t.value}};
   $("#imb").onchange=e=>{const t=e.target;
+    if(t.dataset.nsel&&t.dataset.for){const r=find(t.dataset.for);if(r){const sel=rsel(r);scToggle(sel,t.dataset.nsel,t.checked);r.scopes=selToScopes(sel);again(true)}return}
     if(t.matches("[data-spf],[data-spu]")){const sp=t.closest("[data-sp]");if(t.matches("[data-spf]"))sp.querySelector("[data-spu]").value="";scopeCascade(sp);return}
     if(t.dataset.tsel){const r=find(t.dataset.tsel);if(r){r.sel=t.checked;again(true)}return}
     if(t.dataset.tf){const[k,id]=t.dataset.tf.split(":"),r=find(id);if(!r)return;if(k==="role")r.role=t.value;if(k==="code")again(true)}};
   $("#imb").onclick=async e=>{const Tg=e.target;
     if(Tg.id==="impNo"){$("#imd").classList.remove("show");return}
     if(Tg.id==="tback"){tState=null;usersUI();return}
-    const op=Tg.closest("[data-topen]");if(op){const r=find(op.dataset.topen);if(r){r.open=!r.open;again(true)}return}
+    const sv=Tg.closest("[data-tsave]");if(sv){const r=find(sv.dataset.tsave);if(r){r.open=false;delete r.snap;again(true)}return}
+    const cn=Tg.closest("[data-tcancel]");if(cn){const r=find(cn.dataset.tcancel);if(r){if(r.snap)Object.assign(r,JSON.parse(r.snap));r.open=false;delete r.snap;again(true)}return}
+    const op=Tg.closest("[data-topen]");if(op){const r=find(op.dataset.topen);if(r){if(r.open){r.open=false;delete r.snap}else{r.open=true;r.snap=JSON.stringify({code:r.code,name:r.name,pw:r.pw??null,role:r.role,scopes:r.scopes})}again(true)}return}
     const rm=Tg.closest("[data-trm]");if(rm){const[id,i]=rm.dataset.trm.split("|"),r=find(id);if(r){r.scopes.splice(+i,1);again(true)}return}
     const ad=Tg.closest("[data-spadd]");if(ad&&ad.dataset.spadd.startsWith("t:")){const r=find(ad.dataset.spadd.slice(2)),v=scopeVal(ad.closest("[data-sp]"));if(!v){toast("Chọn nhà máy trước");return}
       if(r&&!r.scopes.some(s=>JSON.stringify(s)===JSON.stringify(v)))r.scopes.push(v);again(true);return}
