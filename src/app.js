@@ -1244,13 +1244,13 @@ $("#imd").addEventListener("change",e=>{const t=e.target;if(!impData)return;if(t
 // ---- Cập nhật danh sách công nhân: file (theo mẫu "Tải file lên") là danh sách chuẩn của các xưởng có trong file, từ ngày hiệu lực
 let wlData=null;
 function planWL(sheets,eff,only){
-  const P={newW:[],updW:[],gone:[],same:0,ops:[],units:[],skip:0};
+  const P={newW:[],updW:[],gone:[],same:0,ops:[],units:[],skip:0,skipU:{}};
   const byEmp={};Object.values(allW).forEach(x=>{const k=String(x.empNo).trim();if(!byEmp[k])byEmp[k]=x});
   const inFile=new Map(),units=new Set();
   sheets.forEach(sh=>sh.workers.forEach(w=>{const k=String(w.empNo).trim();units.add(w.unit);if(!inFile.has(k))inFile.set(k,w)}));
   P.units=[...units].sort();let i=0;
   inFile.forEach((w,k)=>{const ex=byEmp[k];
-    if(!isSuper&&(!ME.can(w.unit,w.group)||(ex&&!canW(ex)))){P.skip++;return}
+    if(!isSuper&&(!ME.can(w.unit,w.group)||(ex&&!canW(ex)))){P.skip++;P.skipU[w.unit]=(P.skipU[w.unit]||0)+1;return}
     if(!ex){const o={empNo:w.empNo,order:Date.now()+(i++)};WF.forEach(f=>{o[f]=w[f]??""});if(w.moved)o.moved=true;if(!o.name)o.name=w.empNo;P.newW.push(w);P.ops.push([w.unit+"_"+w.empNo,o]);return}
     const o={...ex};delete o.id;const ch=[];
     WF.forEach(f=>{const v=w[f];if(v!=null&&String(v)!==String(ex[f]??"")){o[f]=v;ch.push(WL[f]+": "+(ex[f]||"—")+" → "+v)}});
@@ -1270,7 +1270,7 @@ function drawWL(){
   ${P.newW.length?`<div class="ls" style="max-height:120px;overflow:auto"><b>Mới:</b><br>${li(P.newW,w=>"• "+esc(w.name||w.empNo)+" ("+esc(w.empNo)+") — "+esc(w.unit)+(w.group?" › "+esc(w.group):""))}</div>`:""}
   ${P.updW.length?`<div class="ls" style="max-height:160px;overflow:auto"><b>Thay đổi:</b><br>${li(P.updW,x=>"• <b>"+esc(x.w.name)+"</b> ("+esc(x.w.empNo)+"): "+esc(x.ch.join("; ")))}</div>`:""}
   ${P.gone.length?`<div class="ls" style="max-height:160px;overflow:auto;color:var(--bad)"><b>Sẽ ngừng theo dõi từ ${esc(eff.split("-").reverse().join("/"))} (dữ liệu cũ vẫn giữ):</b><br>${li(P.gone,x=>"• "+esc(x.name)+" ("+esc(x.empNo)+") — "+esc(x.unit)+(x.group?" › "+esc(x.group):""))}</div>`:""}</div>
-  ${P.skip?`<div class="ls" style="color:var(--bad)">${P.skip} CN nằm ngoài phạm vi của bạn nên bị bỏ qua.</div>`:""}
+  ${P.skip?`<div class="sh" style="border-color:#f59e0b;background:#fef3c7;color:#78350f"><b>⚠ ${P.skip} CN bị bỏ qua vì nằm ngoài phạm vi của tài khoản này</b><div class="ls" style="color:inherit">${Object.keys(P.skipU).sort().map(u=>esc(u)+": "+P.skipU[u]+" CN").join(" · ")}</div><div class="ls" style="color:inherit">Xưởng mới hoặc xưởng chưa được giao thì chỉ <b>Admin lớn</b> mới thêm được. Hãy đăng nhập Admin lớn, hoặc nhờ Admin lớn giao xưởng đó cho bạn trước.</div></div>`:""}
   <div class="row" style="margin-top:10px"><button class="pri" id="wlok" ${P.ops.length?"":"disabled"}>Áp dụng (${P.ops.length} thay đổi)</button><button id="impNo">Hủy</button></div>`}
 $("#fwl").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
   if(!isAdm){toast("Chỉ quản trị mới cập nhật danh sách");return}
