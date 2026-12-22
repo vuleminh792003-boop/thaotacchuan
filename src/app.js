@@ -377,6 +377,7 @@ $("#imd").addEventListener("click",e=>{
   if(e.target.closest("[data-adm-users]")){usersUI();return}
   if(e.target.closest("[data-adm-plan]")){planUI();return}
   if(e.target.closest("[data-adm-stop]")){stS=null;stUI();return}
+  const rp=e.target.closest('[data-adm="report"],[data-adm="effrep"]');if(rp){repPick(rp.dataset.adm);return}
   if(e.target.closest("[data-adm-tpl]")){tplUI();return}
   if(e.target.closest("[data-adm-wl]")){$("#imd").classList.remove("show");$("#fwl").click();return}
   const a=e.target.closest("[data-adm]");if(!a)return;const k=a.dataset.adm;$("#imd").classList.remove("show");$("#"+k).click()});
@@ -492,7 +493,7 @@ function miniLine(days,v,mx){
   g+=pts.map(p=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="var(--pri)"><title>${fd(days[p[3]])}: ${(p[2]*100).toFixed(1)}%</title></circle>`+(n<=14||p[3]===n-1?`<text x="${p[0].toFixed(1)}" y="${(p[1]-7).toFixed(1)}" font-size="9" text-anchor="middle" fill="var(--ink)">${Math.round(p[2]*100)}</text>`:"")).join("");
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="height:auto" role="img" aria-label="%Eff theo ngày">${g}</svg>`}
 function effModel(){
-  const AW=Object.values(workers).filter(w=>w.group!=="2SU101").sort(sortW),inU=w=>!ef.u.length||ef.u.includes(w.unit);
+  const AW=Object.values(workers).filter(w=>w.group!=="2SU101"&&(!repFac||repFac.has(factoryOf(w.unit)))).sort(sortW),inU=w=>!ef.u.length||ef.u.includes(w.unit);
   const gs=[...new Set(AW.filter(inU).map(w=>w.group).filter(Boolean))].sort();
   ef.g=ef.g.filter(g=>gs.includes(g));
   const pg=w=>inU(w)&&(!ef.g.length||ef.g.includes(w.group));
@@ -665,7 +666,9 @@ const TNR="Times New Roman";
 const thin={style:"thin"},BD={top:thin,left:thin,bottom:thin,right:thin};
 function colL(n){let s="";while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s}
 function dm(d){return new Date(d+"T00:00:00Z")}
+let repFac=null; // khi xuất báo cáo: tập nhà máy được chọn (null = tất cả)
 async function report(){
+  const RU=UNITS.filter(u=>!repFac||repFac.has(factoryOf(u)));
   const dl=downloads;
   // chỉ xuất dữ liệu của ngày nào mục Đánh giá (V/X) đã được tick; còn lại để trống
   const done=new Set(Object.values(records).filter(r=>r.kq).map(r=>r.w));
@@ -677,7 +680,7 @@ async function report(){
   const dates=[...new Set(Object.values(records).filter(r=>ttAny(r)||r.cl!=null||r.eff!=null||r.kq||r.note||isAbs(r)).map(r=>r.date))].sort();
   const wb=new ExcelJS.Workbook();
   const ids={};
-  for(const U of UNITS){
+  for(const U of RU){
     const ws=wb.addWorksheet(U,{views:[{state:"frozen",xSplit:9,ySplit:5}]});
     const W=Object.values(workers).filter(w=>w.unit===U).sort((a,b)=>(a.group||"").localeCompare(b.group||"")||(a.order||0)-(b.order||0)||(a.opt||"").localeCompare(b.opt||""));
     ids[U]=W;
@@ -721,13 +724,13 @@ async function report(){
   P3["2U02"]={};["02","03","04","05","07","08","09"].forEach(x=>P3["2U02"]["2026-12-"+x]=3);P3["2U02"]["2026-12-10"]=2;P3["2U03"]=Object.assign({},P3["2U02"]);
   Object.entries(planT).forEach(([k,v])=>{const[d,u]=k.split("|");(P3[u]=P3[u]||{})[d]=v;if(!SD.includes(d))SD.push(d)});SD.sort();
   const NAVY={argb:"FF002060"},BLUE={argb:"FF0000FF"},FP={type:"pattern",pattern:"solid",fgColor:{argb:"FFE2EFDA"}},FT={type:"pattern",pattern:"solid",fgColor:{argb:"FFFFFBF7"}},FS={type:"pattern",pattern:"solid",fgColor:{argb:"FFF0F8FA"}};
-  const med={style:"medium"},LAST=4+SD.length*3,tr=4+UNITS.length;
+  const med={style:"medium"},LAST=4+SD.length*3,tr=4+RU.length;
   s.mergeCells(1,1,1,12);const t=s.getCell("A1");t.value="TỔNG HỢP KẾT QUẢ TRAINING THAO TÁC CHUẨN UT";t.font={name:"Calibri",size:24,bold:true,color:NAVY};t.alignment={vertical:"middle"};
   s.mergeCells(2,1,3,1);s.getCell(2,1).value="UNIT";s.mergeCells(2,2,2,4);s.getCell(2,2).value="SUM";
   ["PLAN","TRAINING","PASS"].forEach((h,j)=>s.getCell(3,2+j).value=h);
   SD.forEach((d,i)=>{const c0=5+i*3;s.mergeCells(2,c0,2,c0+2);const c=s.getCell(2,c0);c.value=dm(d);c.numFmt="mmm-dd";["PLAN","TRAINING","PASS"].forEach((h,j)=>s.getCell(3,c0+j).value=h)});
   const sumAll=(r,j)=>{const h=["PLAN","TRAINING","PASS"][j];let n=0;SD.forEach((d,i)=>{const v=s.getCell(r,5+i*3+j).value;n+=typeof v==="object"&&v?+v.result||0:(+v||0)});return n};
-  UNITS.forEach((U,ui)=>{const r=4+ui,W=ids[U],a=6,b=5+W.length;s.getCell(r,1).value=U;
+  RU.forEach((U,ui)=>{const r=4+ui,W=ids[U],a=6,b=5+W.length;s.getCell(r,1).value=U;
     SD.forEach((d,i)=>{const c0=5+i*3,k=dates.indexOf(d),pl=P3[U]&&P3[U][d];
       if(pl!=null)s.getCell(r,c0).value=pl;
       if(k>=0&&W.length){const rngOf=kk=>{const L=colL(10+kk*5+3);return "'"+U+"'!"+L+a+":"+L+b};
@@ -1460,7 +1463,17 @@ $("#imd").addEventListener("click",async e=>{if(!stS||!$("#imb").querySelector("
     applyScope();render();stS.sel=new Set();stUI();toast((off?"Đã bật lại theo dõi ":"Đã ngừng theo dõi ")+n+" công nhân",3000)}
   catch(er){t.disabled=false;t.textContent="Lỗi: "+er.message+" — thử lại"}});
 $("#imp").addEventListener("click",e=>{if(!isAdm){e.stopImmediatePropagation();e.preventDefault();toast("Chỉ quản trị mới tải file lên")}},true);
-$("#report").onclick=()=>report().catch(e=>toast("Lỗi: "+e.message));
+// chọn nhà máy trước khi tải báo cáo
+function repPick(kind){
+  const UF={};Object.values(workers).filter(w=>!w.moved).forEach(w=>{(UF[factoryOf(w.unit)]=UF[factoryOf(w.unit)]||new Set()).add(w.unit)});
+  const F=Object.keys(UF).sort();
+  const go=async sel=>{repFac=sel;$("#imd").classList.remove("show");try{await(kind==="report"?report():reportEff())}catch(er){toast("Lỗi: "+er.message)}finally{repFac=null}};
+  if(F.length<=1){go(null);return}
+  $("#imb").innerHTML=`<h3>⬇ ${kind==="report"?"Báo cáo tổng hợp":"Hiệu quả dự án"}</h3><div class="ls">Chọn nhà máy cần tải</div><div class="ulist2" style="padding:8px 12px">${F.map(f=>`<label class="ck"><input type="checkbox" data-rf="${esc(f)}" checked><span><b>${esc(f.toUpperCase())}</b> <small style="color:var(--mute)">· ${[...UF[f]].sort().join(", ")}</small></span></label>`).join("")}</div><div class="row" style="margin-top:10px"><button class="pri" id="rgo">⬇ Tải xuống</button><button id="rno">Đóng</button></div>`;
+  $("#imb").onchange=null;$("#imb").oninput=null;
+  $("#imb").onclick=e=>{if(e.target.id==="rno"){$("#imd").classList.remove("show");return}
+    if(e.target.id!=="rgo")return;const s=new Set([...$("#imb").querySelectorAll("[data-rf]:checked")].map(i=>i.dataset.rf));if(!s.size){toast("Chọn ít nhất một nhà máy");return}go(s)};
+  $("#imd").classList.add("show")}$("#report").onclick=()=>report().catch(e=>toast("Lỗi: "+e.message));
 $("#effrep").onclick=()=>reportEff().catch(e=>toast("Lỗi: "+e.message));
 render();init();loadPlan();
 // Nút Đóng đỏ luôn nằm trên đầu mọi bảng (thay cho nút Đóng ở cuối)
