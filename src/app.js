@@ -360,7 +360,7 @@ async function makeTpl(kind){
 }
 function adminUI(){
   const A=isAdm;
-  $("#imb").innerHTML=`<h3>${A?"Admin":"Menu"} <small style="font-weight:400;color:var(--mute)">· ${ME.role==="admin"?"Quản trị":ME.role==="subadmin"?"Admin nhỏ":ME.role==="editor"?"Nhập liệu":"Chỉ xem"}</small></h3><div class="admg"><button data-adm="vo">📊 Tổng quan</button><button data-adm="vg">🖼 Ảnh công nhân</button><button data-adm="ve">📈 Hiệu quả dự án</button>${A?`<button class="up" data-adm-wl="1">⬆ Cập nhật danh sách công nhân</button><button class="up" data-adm="imp">⬆ Tải file lên (cập nhật eff)</button><button class="pri" data-adm-tpl="1">⬇ Template — tải file mẫu</button><button class="pri" data-adm="report">⬇ Báo cáo tổng hợp (.xlsx)</button><button class="pri" data-adm="effrep">⬇ Hiệu quả dự án (.xlsx)</button><button data-adm-users="1">👥 Người dùng &amp; phân quyền</button><button data-adm-stop="1">⏯ Sửa đổi danh sách theo dõi</button><button data-adm-plan="1">🎯 PLAN theo ngày (sheet SUM)</button>`:""}<button data-adm-mypw="1">🔑 Đổi mật khẩu của tôi</button><button data-adm-out="1" style="color:var(--bad)">🚪 Đăng xuất</button></div><div class="row"><button id="impNo">Đóng</button></div>`;
+  $("#imb").innerHTML=`<h3>${A?"Admin":"Menu"} <small style="font-weight:400;color:var(--mute)">· ${ME.role==="admin"?"Quản trị":ME.role==="subadmin"?"Admin nhỏ":ME.role==="editor"?"Nhập liệu":"Chỉ xem"}</small></h3><div class="admg"><button data-adm="vo">📊 Tổng quan</button><button data-adm="vg">🖼 Ảnh công nhân</button><button data-adm="ve">📈 Hiệu quả dự án</button>${A?`<button class="up" data-adm-wl="1">⬆ Cập nhật danh sách công nhân</button><button class="up" data-adm="imp">⬆ Tải file lên (cập nhật eff)</button><button class="pri" data-adm-tpl="1">⬇ Template — tải file mẫu</button><button class="pri" data-adm="report">⬇ Báo cáo tổng hợp (.xlsx)</button><button class="pri" data-adm="effrep">⬇ Hiệu quả dự án (.xlsx)</button><button data-adm-users="1">👥 Người dùng &amp; phân quyền</button><button data-adm-stop="1">⏯ Sửa đổi danh sách theo dõi</button>${isSuper?`<button data-adm-mvu="1">🔀 Chuyển xưởng</button>`:""}<button data-adm-plan="1">🎯 PLAN theo ngày (sheet SUM)</button>`:""}<button data-adm-mypw="1">🔑 Đổi mật khẩu của tôi</button><button data-adm-out="1" style="color:var(--bad)">🚪 Đăng xuất</button></div><div class="row"><button id="impNo">Đóng</button></div>`;
   $("#imd").classList.add("show")}
 $("#admb").onclick=adminUI;
 document.addEventListener("click",e=>{const b=e.target.closest("[data-ne]");if(!b)return;const id=b.dataset.ne,w=workers[id];if(!w)return;const r=records[rid(date,id)]||{};
@@ -377,6 +377,7 @@ $("#imd").addEventListener("click",e=>{
   if(e.target.closest("[data-adm-users]")){usersUI();return}
   if(e.target.closest("[data-adm-plan]")){planUI();return}
   if(e.target.closest("[data-adm-stop]")){stS=null;stUI();return}
+  if(e.target.closest("[data-adm-mvu]")){mvUnitUI();return}
   const rp=e.target.closest('[data-adm="report"],[data-adm="effrep"]');if(rp){repPick(rp.dataset.adm);return}
   if(e.target.closest("[data-adm-tpl]")){tplUI();return}
   if(e.target.closest("[data-adm-wl]")){$("#imd").classList.remove("show");$("#fwl").click();return}
@@ -1473,7 +1474,30 @@ function repPick(kind){
   $("#imb").onchange=null;$("#imb").oninput=null;
   $("#imb").onclick=e=>{if(e.target.id==="rno"){$("#imd").classList.remove("show");return}
     if(e.target.id!=="rgo")return;const s=new Set([...$("#imb").querySelectorAll("[data-rf]:checked")].map(i=>i.dataset.rf));if(!s.size){toast("Chọn ít nhất một nhà máy");return}go(s)};
-  $("#imd").classList.add("show")}$("#report").onclick=()=>report().catch(e=>toast("Lỗi: "+e.message));
+  $("#imd").classList.add("show")}// Chuyển toàn bộ công nhân của một xưởng sang xưởng khác (giữ nguyên chuyền và mọi thông tin khác, kể cả dữ liệu các ngày)
+function mvUnitUI(){
+  if(!isSuper)return;
+  const cnt={};Object.values(allW).forEach(w=>{cnt[w.unit]=(cnt[w.unit]||0)+1});const U=Object.keys(cnt).sort();
+  if(!U.length){toast("Chưa có công nhân");return}
+  $("#imb").innerHTML=`<h3>🔀 Chuyển xưởng</h3>
+  <div class="row" style="margin:6px 0"><span class="ls" style="margin:0;width:90px">Từ xưởng:</span><select id="mvf">${U.map(u=>`<option value="${esc(u)}">${esc(u)} (${cnt[u]} CN)</option>`).join("")}</select></div>
+  <div class="row" style="margin:6px 0"><span class="ls" style="margin:0;width:90px">Sang xưởng:</span><input id="mvt" list="mvdl" placeholder="2U03" autocomplete="off" autocapitalize="characters"><datalist id="mvdl">${U.map(u=>`<option value="${esc(u)}">`).join("")}</datalist></div>
+  <div class="ls" id="mvi" style="min-height:20px"></div>
+  <div class="row" style="margin-top:10px"><button class="pri" id="mvgo" disabled>Chuyển</button><button id="mvno">Đóng</button></div>`;
+  const calc=()=>{const from=$("#mvf").value,to=$("#mvt").value.replace(/\s+/g,"").toUpperCase(),src=Object.values(allW).filter(w=>w.unit===from),have=new Set(Object.values(allW).filter(w=>w.unit===to).map(w=>String(w.empNo).trim())),dup=src.filter(w=>have.has(String(w.empNo).trim())),ok=UNIT_RE.test(to)&&to!==from&&!dup.length;
+    $("#mvi").innerHTML=!to?"":!UNIT_RE.test(to)?'<span style="color:var(--bad)">Mã xưởng phải dạng 2U03</span>':to===from?'<span style="color:var(--bad)">Chọn hai xưởng khác nhau</span>':dup.length?`<span style="color:var(--bad)">${dup.length} CN đã có mã trùng ở ${esc(to)}: ${dup.slice(0,5).map(w=>esc(w.empNo)).join(", ")}${dup.length>5?"…":""} — không chuyển được</span>`:`Sẽ chuyển <b>${src.length}</b> CN từ ${esc(from)} sang ${esc(to)}, giữ nguyên chuyền và các thông tin khác.`;
+    $("#mvgo").disabled=!ok;return{from,to,src}};
+  $("#imb").onchange=$("#imb").oninput=calc;
+  $("#imb").onclick=async e=>{if(e.target.id==="mvno"){$("#imd").classList.remove("show");return}
+    if(e.target.id!=="mvgo")return;const{from,to,src}=calc();if(!src.length||$("#mvgo").disabled)return;
+    if(!confirm("Chuyển "+src.length+" công nhân từ "+from+" sang "+to+"?"))return;
+    const btn=e.target;btn.disabled=true;let n=0;
+    try{for(const w of src){const o={...w};delete o.id;o.unit=to;await db.collection("workers").doc(w.id).set(o);allW[w.id]={id:w.id,...o};btn.textContent="Đang chuyển "+(++n)+"/"+src.length}
+      let sc="";try{const r=await sb.from("user_scopes").update({unit:to}).eq("unit",from);if(r.error)sc=" (phạm vi tài khoản của "+from+" chưa đổi được: "+r.error.message+")"}catch(_){}
+      applyScope();render();
+      $("#imb").innerHTML=`<h3>✅ Đã chuyển ${n} công nhân từ ${esc(from)} sang ${esc(to)}</h3>${sc?`<div class="ls" style="color:var(--bad)">${esc(sc)}</div>`:""}<div class="row" style="margin-top:10px"><button class="pri" id="mvno">Đóng</button></div>`;$("#imb").onclick=ev=>{if(ev.target.id==="mvno")$("#imd").classList.remove("show")}}
+    catch(er){btn.disabled=false;btn.textContent="Lỗi: "+er.message+" — thử lại"}};
+  $("#imd").classList.add("show");calc()}$("#report").onclick=()=>report().catch(e=>toast("Lỗi: "+e.message));
 $("#effrep").onclick=()=>reportEff().catch(e=>toast("Lỗi: "+e.message));
 render();init();loadPlan();
 // Nút Đóng đỏ luôn nằm trên đầu mọi bảng (thay cho nút Đóng ở cuối)
