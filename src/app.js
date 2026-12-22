@@ -840,7 +840,7 @@ function planUI(){
   const d0=planUI.d||todayStr();planUI.d=d0;
   $("#imb").innerHTML=`<h3>🎯 PLAN theo ngày</h3>
   <div class="row" style="margin:8px 0"><input type="date" id="pld" value="${d0}"></div>
-  ${UNITS.map(u=>`<div class="row" style="margin:6px 0"><b style="width:60px">${u}</b><input type="number" min="0" inputmode="numeric" data-plu="${u}" value="${planT[d0+"|"+u]??""}" placeholder="PLAN" style="width:100px"></div>`).join("")}
+  ${UA().map(u=>`<div class="row" style="margin:6px 0"><b style="width:60px">${u}</b><input type="number" min="0" inputmode="numeric" data-plu="${u}" value="${planT[d0+"|"+u]??""}" placeholder="PLAN" style="width:100px"></div>`).join("")}
   <div class="row" style="margin-top:10px"><button class="pri" id="plsv">Lưu</button><button id="impNo">Đóng</button></div>`;
   $("#imd").classList.add("show");
   $("#pld").onchange=e=>{planUI.d=e.target.value||todayStr();planUI()};
@@ -923,7 +923,7 @@ const selToScopes=sel=>{const F=new Set(),Un=new Set(),out=[];
   return out};
 const selText=sel=>{const S=selToScopes(sel);
   return S.length?S.slice(0,3).map(s=>scopeLabel({factory:s.factory,unit:s.unit,group:s.group_name}).replace(/^🏭 /,"").replace(/ \(cả (xưởng|nhà máy)\)/,"")).join(", ")+(S.length>3?" +"+(S.length-3):"")+"  ("+S.length+")":"—"};
-const scStruct=()=>{const m={};Object.values(workers).forEach(w=>{const f=factoryOf(w.unit);m[f]=m[f]||{};m[f][w.unit]=m[f][w.unit]||new Set();if(w.group)m[f][w.unit].add(w.group)});return m};
+const scStruct=()=>{const m={};Object.values(workers).filter(w=>!w.moved).forEach(w=>{const f=factoryOf(w.unit);m[f]=m[f]||{};m[f][w.unit]=m[f][w.unit]||new Set();if(w.group)m[f][w.unit].add(w.group)});return m};
 const scAnc=k=>{const q=k.split("|");return q[0]==="G"?["U|"+q[1],"F|"+factoryOf(q[1])]:q[0]==="U"?["F|"+factoryOf(q[1])]:[]};
 const scEff=(sel,k)=>sel.has(k)||scAnc(k).some(a=>sel.has(a)); // ô được coi là chọn nếu chính nó hoặc cấp trên được chọn
 function scToggle(sel,k,on){ // bỏ tick một ô con của cấp đang chọn => cấp trên tách ra thành các ô anh em
@@ -936,7 +936,7 @@ function scToggle(sel,k,on){ // bỏ tick một ô con của cấp đang chọn 
 function scopeChecklist(U,uid,selIn){
   const inp=(a,ok)=>ok?`<input type="checkbox" ${a}>`:'<span title="Ngoài phạm vi của bạn" style="opacity:.5">🔒</span>';
   const sel=selIn||U.newSel,pre=uid?uid+"#":"",fa=uid?`data-for="${uid}"`:"";
-  const m={};Object.values(workers).forEach(w=>{const f=factoryOf(w.unit);m[f]=m[f]||{};m[f][w.unit]=m[f][w.unit]||new Set();if(w.group)m[f][w.unit].add(w.group)});
+  const m={};Object.values(workers).filter(w=>!w.moved).forEach(w=>{const f=factoryOf(w.unit);m[f]=m[f]||{};m[f][w.unit]=m[f][w.unit]||new Set();if(w.group)m[f][w.unit].add(w.group)});
   [...sel].forEach(k=>{const q=k.split("|"),u=q[1];if(q[0]==="F"){m[u]=m[u]||{}}else if(q[0]==="U"||q[0]==="G"){const f=factoryOf(u);m[f]=m[f]||{};m[f][u]=m[f][u]||new Set();if(q[0]==="G")m[f][u].add(q.slice(2).join("|"))}}); // hiện cả xưởng/chuyền đã chọn nhưng chưa có công nhân (vd xưởng mới từ file trainer)
   const sF=new Set([...sel].filter(x=>x[0]==="F").map(x=>x.slice(2))),sU=new Set([...sel].filter(x=>x[0]==="U").map(x=>x.slice(2)));
   const ck=k=>scEff(sel,k)?"checked":"",ex=k=>U.exp.has(pre+k)?"open":"";
@@ -1259,7 +1259,7 @@ function parseSheet(ws,nameMap){
     const empNo=String(typeof emp==="number"?emp:emp).trim();if(/^(total|sum)$/i.test(empNo))continue;if(!/^\w+$/.test(empNo)){probs.push(PRB("warn",sheet,r,"Mã nhân viên có ký tự không hợp lệ — dòng này bị bỏ qua","Mã chỉ gồm chữ và số, không có khoảng trắng hoặc dấu. Sửa ô Emp. No.",empNo));continue}
     const g=k=>cols[k]?cv(row.getCell(cols[k])):null;
     let nm=g("name");if(!nm&&nameMap)nm=nameMap[empNo]||null;
-    const w={unit:String(g("unit")||"").replace(/\s+/g,"").toUpperCase()||fromName||"",empNo,name:nm?String(nm):null,group:g("group")?String(g("group")):null,opt:g("opt")?String(g("opt")):null,style:g("style")?String(g("style")):null,scp:g("scp")!=null?String(g("scp")):null,sup:g("sup")?String(g("sup")):null,trainer:g("trainer")?String(g("trainer")):null};
+    const w={unit:fromName||String(g("unit")||"").replace(/\s+/g,"").toUpperCase(),empNo,name:nm?String(nm):null,group:g("group")?String(g("group")):null,opt:g("opt")?String(g("opt")):null,style:g("style")?String(g("style")):null,scp:g("scp")!=null?String(g("scp")):null,sup:g("sup")?String(g("sup")):null,trainer:g("trainer")?String(g("trainer")):null};
     if(/^total$/i.test(w.unit)||/^sum$/i.test(w.unit))continue;if(!w.unit){probs.push(PRB("warn",sheet,r,"Thiếu Unit — dòng này bị bỏ qua","Điền Unit (dạng 2U01) cho công nhân "+(w.name||empNo),empNo));continue}
     if(!UNIT_RE.test(w.unit)){invalid++;probs.push(PRB("warn",sheet,r,"Unit không đúng dạng — dòng này bị bỏ qua","Sửa thành dạng 2U01 (chữ số, chữ U, hai chữ số).",w.unit));continue}
     w.moved=!!((cols.name&&isGrey(row.getCell(cols.name)))||isGrey(row.getCell(cols.empNo)));if(cols.name&&!w.name)probs.push(PRB("warn",sheet,r,"Thiếu tên công nhân (dùng mã NV làm tên)","Điền ô Emp.Name",empNo));if(cols.group&&!w.group)probs.push(PRB("warn",sheet,r,"Thiếu chuyền","Điền ô Emp. Group",empNo));workers.push(w);if(NAMES.length)["sup","trainer"].forEach(k=>{const v=w[k];if(v&&!NAMES.includes(v)&&!seenN.has(k+v)){seenN.add(k+v);probs.push(PRB("warn",sheet,r,(k==="sup"?"Sup":"Trainer")+" \""+v+"\" không khớp tên tài khoản nào","Chọn đúng tên tài khoản (hoặc đổi tên tài khoản trong Người dùng). Vẫn tải được nhưng tên sẽ không đồng bộ.",v))}});

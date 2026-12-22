@@ -273,3 +273,6 @@ input.gok{background:#dcfce7!important;border-color:#16a34a!important}
 .dnbar.lkd{background:#e5e7eb;color:#374151}.dnbar.lkd button{color:#374151}
 .admh{font-size:12px;font-weight:800;letter-spacing:.04em;margin:10px 0 -2px;color:var(--mute)}.admh.up{color:#16a34a}.admh.dn{color:var(--pri)}
 button.up{background:#16a34a!important;color:#fff!important;border-color:#16a34a!important;font-weight:700}
+
+/* cai dat phan quyen: nut xo to, de bam */
+.scl>summary{padding:12px 12px;font-size:15px;font-weight:600}.scbox{max-height:380px;padding:6px 12px 10px}.scl label{font-size:15px;gap:8px;padding:4px 0}details.scn>summary{padding:8px 0;font-size:15px;cursor:pointer}.scl input[type=checkbox]{width:22px;height:22px}.scu{margin-left:18px}.scg{gap:4px 16px;margin-left:22px}
