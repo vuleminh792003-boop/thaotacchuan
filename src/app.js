@@ -8,8 +8,9 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 // UNITS không còn cố định: lấy từ các xưởng người dùng được phép thấy (cập nhật ở applyScope)
 const UNITS=[];
 let assets=null,workers={},records={},fac="",unit="",grp="",optf="",view="t",q="",openId=null;
-const facs=()=>[...new Set(UNITS.map(factoryOf))].sort();
-const unitsOfFac=f=>UNITS.filter(u=>!f||factoryOf(u)===f);
+const UA=()=>[...new Set(Object.values(workers).filter(w=>!w.moved||(w.movedDate&&date<=w.movedDate)).map(w=>w.unit))].sort();
+const facs=()=>[...new Set(UA().map(factoryOf))].sort();
+const unitsOfFac=f=>UA().filter(u=>!f||factoryOf(u)===f);
 const OPH=[0,25,45,70,100,140,165,185,205,225,250,275,300,330];
 const opH=o=>{let h=0;for(const c of String(o||"").trim().toLowerCase())h=(h*31+c.charCodeAt(0))>>>0;return OPH[h%OPH.length]};
 const opb=o=>o?`<span class="op" style="--h:${opH(o)}">${esc(o)}</span>`:"";
@@ -43,7 +44,7 @@ function applyScope(){
   workers={};Object.values(allW).forEach(w=>{if(ME.sees(w.unit,w.group))workers[w.id]=w});
   records={};Object.values(allR).forEach(r=>{if(workers[r.w])records[r.id]=r});
   // danh sách mặc định như bản cũ (admin luôn thấy), cộng thêm xưởng mới phát sinh từ dữ liệu; user khác chỉ thấy xưởng trong phạm vi
-  const base=ME.isAdmin()?["2U01","2U02","2U03"]:[];
+  const base=[];
   const us=[...new Set([...base,...Object.values(workers).map(w=>w.unit)])].sort();UNITS.length=0;UNITS.push(...us);
 }
 async function init(){
@@ -353,7 +354,7 @@ async function makeTpl(kind){
 }
 function adminUI(){
   const A=isAdm;
-  $("#imb").innerHTML=`<h3>${A?"Admin":"Menu"} <small style="font-weight:400;color:var(--mute)">· ${ME.role==="admin"?"Quản trị":ME.role==="subadmin"?"Admin nhỏ":ME.role==="editor"?"Nhập liệu":"Chỉ xem"}</small></h3><div class="admg"><button data-adm="vo">📊 Tổng quan</button><button data-adm="vg">🖼 Ảnh công nhân</button><button data-adm="ve">📈 Hiệu quả dự án</button>${A?`<button class="up" data-adm-wl="1">⬆ Cập nhật danh sách công nhân</button><button class="up" data-adm="imp">⬆ Tải file lên (cập nhật eff)</button><button class="pri" data-adm-tpl="1">⬇ Template — tải file mẫu</button><button class="pri" data-adm="report">⬇ Báo cáo tổng hợp (.xlsx)</button><button class="pri" data-adm="effrep">⬇ Hiệu quả dự án (.xlsx)</button><button data-adm-users="1">👥 Người dùng &amp; phân quyền</button><button data-adm-stop="1">⏯ Ngừng / bật lại theo dõi</button><button data-adm-plan="1">🎯 PLAN theo ngày (sheet SUM)</button>`:""}<button data-adm-mypw="1">🔑 Đổi mật khẩu của tôi</button><button data-adm-out="1" style="color:var(--bad)">🚪 Đăng xuất</button></div><div class="row"><button id="impNo">Đóng</button></div>`;
+  $("#imb").innerHTML=`<h3>${A?"Admin":"Menu"} <small style="font-weight:400;color:var(--mute)">· ${ME.role==="admin"?"Quản trị":ME.role==="subadmin"?"Admin nhỏ":ME.role==="editor"?"Nhập liệu":"Chỉ xem"}</small></h3><div class="admg"><button data-adm="vo">📊 Tổng quan</button><button data-adm="vg">🖼 Ảnh công nhân</button><button data-adm="ve">📈 Hiệu quả dự án</button>${A?`<button class="up" data-adm-wl="1">⬆ Cập nhật danh sách công nhân</button><button class="up" data-adm="imp">⬆ Tải file lên (cập nhật eff)</button><button class="pri" data-adm-tpl="1">⬇ Template — tải file mẫu</button><button class="pri" data-adm="report">⬇ Báo cáo tổng hợp (.xlsx)</button><button class="pri" data-adm="effrep">⬇ Hiệu quả dự án (.xlsx)</button><button data-adm-users="1">👥 Người dùng &amp; phân quyền</button><button data-adm-stop="1">⏯ Sửa đổi danh sách theo dõi</button><button data-adm-plan="1">🎯 PLAN theo ngày (sheet SUM)</button>`:""}<button data-adm-mypw="1">🔑 Đổi mật khẩu của tôi</button><button data-adm-out="1" style="color:var(--bad)">🚪 Đăng xuất</button></div><div class="row"><button id="impNo">Đóng</button></div>`;
   $("#imd").classList.add("show")}
 $("#admb").onclick=adminUI;
 document.addEventListener("click",e=>{const b=e.target.closest("[data-ne]");if(!b)return;const id=b.dataset.ne,w=workers[id];if(!w)return;const r=records[rid(date,id)]||{};
@@ -506,7 +507,7 @@ function effView(){
   const CH=rows.slice(0,12),LN={unit:"xưởng",grp:"chuyền",cn:"công nhân"}[lvl];
   const tx={u:"1 · Xưởng",g:"2 · Chuyền",e:"3 · Theo CN",d:"4 · CN đi xuống"};
   const cnt=k=>ef[k].length?(k==="d"?"Bật":ef[k].length+" đã chọn"):(k==="d"?"Tắt":"Tất cả");
-  const items={u:UNITS.map(u=>[u,u]),g:gs.map(g=>[g,g]),e:WS.map(w=>[w.id,w.empNo+" · "+w.name]),d:[["down","Chỉ hiện công nhân đi xuống"]]};
+  const items={u:UA().map(u=>[u,u]),g:gs.map(g=>[g,g]),e:WS.map(w=>[w.id,w.empNo+" · "+w.name]),d:[["down","Chỉ hiện công nhân đi xuống"]]};
   let h=`<div class="rp" style="font-family:inherit"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="rt2" style="margin:0">📈 Hiệu quả dự án — trend %Eff theo ngày</div><button type="button" id="efdl" class="pri" style="padding:5px 10px;font-size:12px;min-height:0;white-space:nowrap">⬇ Excel</button></div>
   <div style="display:flex;gap:5px;margin:8px 0">${["u","g","e","d"].map(k=>`<button type="button" data-efo="${k}" style="flex:1 1 0;min-width:0;padding:6px 4px;text-align:left;line-height:1.25;${ef.open===k?"border-color:var(--pri);":""}"><span style="display:block;font-size:10.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${tx[k]}</span><span style="display:block;font-size:12px;font-weight:${ef[k].length?700:500};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${cnt(k)} ▾</span></button>`).join("")}</div>`;
   if(ef.open){const k=ef.open;h+=`<div style="border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-bottom:8px;max-height:230px;overflow:auto"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="font-size:12px">${tx[k]}${k==="d"?"":" — chọn nhiều"}</b><button type="button" data-efx="${k}" style="padding:2px 8px;font-size:12px;min-height:0">${k==="d"?"Tắt":"Bỏ chọn hết"}</button></div>`+
@@ -529,7 +530,7 @@ function overview(){
   const opt=(v,t,cur)=>`<option value="${esc(v)}" ${v===cur?"selected":""}>${esc(t)}</option>`;
   let h=`<div class="ovf"><label>Thời gian<button type="button" id="pkBtn" style="width:100%;text-align:left">📅 ${ov.mode==="pick"&&ov.picked.length?ov.picked.length+" ngày đã chọn":"Ngày "+date.slice(8)+"/"+date.slice(5,7)}</button></label>
   ${false?`<label>Từ ngày<input type="date" data-ov="from" value="${ov.from||date}"></label><label>Đến ngày<input type="date" data-ov="to" value="${ov.to||date}"></label>`:""}
-  <label>Xưởng<select data-ov="unit">${opt("","Tất cả xưởng",ov.unit)}${UNITS.map(u=>opt(u,u,ov.unit)).join("")}</select></label>
+  <label>Xưởng<select data-ov="unit">${opt("","Tất cả xưởng",ov.unit)}${UA().map(u=>opt(u,u,ov.unit)).join("")}</select></label>
   <label>Chuyền<select data-ov="grp">${opt("","Tất cả chuyền",ov.grp)}${gs.map(g=>opt(g,g,ov.grp)).join("")}</select></label></div>`;
   if(!W.length)return h+'<div class="empty">Không có CN phù hợp bộ lọc.</div>';
   const S=W.map(w=>statR(w,days));lastList=S;
@@ -1361,36 +1362,26 @@ function planWL(sheets,eff,only,stopU,keepG){
     const o={...ex};delete o.id;o.moved=true;o.movedDate=addDays(eff,-1);o.movedNote="Không có trong danh sách mới từ "+eff.split("-").reverse().join("/");P.gone.push(ex);P.ops.push([ex.id,o])});
   return P}
 function drawWL(){
-  const{sheets,eff,only,stopU,keepG}=wlData,P=planWL(sheets,eff,only,stopU,keepG);wlData.P=P;const box=$("#imb").parentElement,st0=box.scrollTop;
-  const cntU={},cntG={};Object.values(allW).forEach(x=>{if(!x.moved&&(isSuper||canW(x))){cntU[x.unit]=(cntU[x.unit]||0)+1;const g=x.group||"";(cntG[x.unit]=cntG[x.unit]||{})[g]=(cntG[x.unit][g]||0)+1}});
-  const extraU=Object.keys(cntU).filter(u=>!P.units.includes(u)).sort();
+  const P=planWL(wlData.sheets,date,true,null,null);wlData.P=P;
   const li=(a,f)=>a.slice(0,50).map(f).join("<br>")+(a.length>50?"<br>… và "+(a.length-50)+" mục khác":"");
   $("#imb").innerHTML=`<h3>🔄 Cập nhật danh sách công nhân</h3>
-  <div class="row" style="margin:6px 0"><span class="ls" style="margin:0">Áp dụng từ ngày:</span><input type="date" id="wleff" value="${eff}"></div>
-  <label class="ck"><input type="checkbox" id="wlonly" ${only?"checked":""}><span>Chỉ thêm và sửa, <b>không</b> ngừng theo dõi ai (dùng khi file chỉ có vài công nhân)</span></label>
-  ${(extraU.length&&!only)?`<div class="sh"><b>Xưởng không có trong file</b>${extraU.map(u=>{const st=stopU.has(u),gs=Object.keys(cntG[u]||{}).sort(),nStop=gs.filter(g=>!keepG.has(u+"|"+g)).reduce((a,g)=>a+cntG[u][g],0);
-    return `<div style="border:1px solid ${st?"#dc2626":"var(--ok)"};border-radius:10px;padding:8px 10px;margin-top:8px"><b>${esc(u)}</b>
-    <div style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0"><label class="ck" style="margin:0"><input type="radio" name="wlm-${esc(u)}" data-wlm="${esc(u)}" value="keep" ${st?"":"checked"}><span style="color:var(--ok);font-weight:700">✅ Tiếp tục theo dõi</span></label><label class="ck" style="margin:0"><input type="radio" name="wlm-${esc(u)}" data-wlm="${esc(u)}" value="stop" ${st?"checked":""}><span style="color:var(--bad);font-weight:700">⛔ Ngừng theo dõi</span></label></div>
-    ${st?`<div class="ls" style="margin:2px 0">Tick chuyền nào muốn <b>ngừng theo dõi</b> (bỏ tick = chuyền đó vẫn tiếp tục):</div>${gs.map(g=>`<label class="ck"><input type="checkbox" data-wlg="${esc(u+"|"+g)}" ${keepG.has(u+"|"+g)?"":"checked"}><span>${esc(g||"(chưa có chuyền)")} <small style="color:var(--mute)">· ${cntG[u][g]} CN</small></span></label>`).join("")}<div class="ls" style="color:var(--bad)">→ Sẽ ngừng ${nStop} CN, tiếp tục ${cntU[u]-nStop} CN</div>`:""}</div>`}).join("")}</div>`:""}
-  ${probHtml(wlData.probs||[],Object.keys(P.skipU).map(u=>PRB("warn","","",P.skipU[u]+" công nhân xưởng "+u+" nằm ngoài phạm vi của tài khoản — bị bỏ qua","Dùng tài khoản Admin lớn, hoặc nhờ Admin lớn giao xưởng "+u+" cho bạn rồi tải lại",u)))}<div class="sh"><b>Xưởng trong file:</b> ${P.units.map(esc).join(", ")||"—"}</div>
-  <div class="sh"><b>Công nhân</b><div>Mới: <b>${P.newW.length}</b> · Thay đổi: <b>${P.updW.length}</b> · Không đổi: ${P.same} · <b style="color:var(--bad)">Không còn trong danh sách: ${P.gone.length}</b></div>
+  ${probHtml(wlData.probs||[],Object.keys(P.skipU).map(u=>PRB("warn","","",P.skipU[u]+" công nhân xưởng "+u+" nằm ngoài phạm vi của tài khoản — bị bỏ qua","Dùng tài khoản Admin lớn, hoặc nhờ Admin lớn giao xưởng "+u+" cho bạn rồi tải lại",u)))}
+  <div class="sh">Mới: <b>${P.newW.length}</b> · Thay đổi: <b>${P.updW.length}</b> · Không đổi: ${P.same}
   ${P.newW.length?`<div class="ls" style="max-height:120px;overflow:auto"><b>Mới:</b><br>${li(P.newW,w=>"• "+esc(w.name||w.empNo)+" ("+esc(w.empNo)+") — "+esc(w.unit)+(w.group?" › "+esc(w.group):""))}</div>`:""}
-  ${P.updW.length?`<div class="ls" style="max-height:160px;overflow:auto"><b>Thay đổi:</b><br>${li(P.updW,x=>"• <b>"+esc(x.w.name)+"</b> ("+esc(x.w.empNo)+"): "+esc(x.ch.join("; ")))}</div>`:""}
-  ${P.gone.length?`<div class="ls" style="max-height:160px;overflow:auto;color:var(--bad)"><b>Sẽ ngừng theo dõi từ ${esc(eff.split("-").reverse().join("/"))} (dữ liệu cũ vẫn giữ):</b><br>${li(P.gone,x=>"• "+esc(x.name)+" ("+esc(x.empNo)+") — "+esc(x.unit)+(x.group?" › "+esc(x.group):""))}</div>`:""}</div>
-  ${P.skip?`<div class="sh" style="border-color:#f59e0b;background:#fef3c7;color:#78350f"><b>⚠ ${P.skip} CN bị bỏ qua vì nằm ngoài phạm vi của tài khoản này</b><div class="ls" style="color:inherit">${Object.keys(P.skipU).sort().map(u=>esc(u)+": "+P.skipU[u]+" CN").join(" · ")}</div><div class="ls" style="color:inherit">Xưởng mới hoặc xưởng chưa được giao thì chỉ <b>Admin lớn</b> mới thêm được. Hãy đăng nhập Admin lớn, hoặc nhờ Admin lớn giao xưởng đó cho bạn trước.</div></div>`:""}
-  <div class="row" style="margin-top:10px"><button class="pri" id="wlok" ${P.ops.length?"":"disabled"}>Áp dụng (${P.ops.length} thay đổi)</button><button id="impNo">Hủy</button></div>`;box.scrollTop=st0}
+  ${P.updW.length?`<div class="ls" style="max-height:160px;overflow:auto"><b>Thay đổi:</b><br>${li(P.updW,x=>"• <b>"+esc(x.w.name)+"</b> ("+esc(x.w.empNo)+"): "+esc(x.ch.join("; ")))}</div>`:""}</div>
+  <div class="row" style="margin-top:10px"><button class="pri" id="wlok" ${P.ops.length?"":"disabled"}>Cập nhật (${P.ops.length})</button><button id="impNo">Hủy</button></div>`}
 $("#fwl").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
   if(!isAdm){toast("Chỉ quản trị mới cập nhật danh sách");return}
   toast("Đang đọc file…");
   const pre=basicFileCheck(f);if(pre.length){showProblems("Không đọc được file",pre);return}
   try{const all=await readImport(f),sh=all.filter(s=>s.workers.length);if(!sh.length){showProblems("Không tải được file",all.probs);return}
-    wlData={sheets:sh,eff:date,only:false,stopU:new Set(),keepG:new Set(),probs:all.probs};drawWL();$("#imd").classList.add("show")}catch(err){showProblems("Không đọc được file",[friendlyErr(err)])}};
+    wlData={sheets:sh,probs:all.probs};drawWL();$("#imd").classList.add("show")}catch(err){showProblems("Không đọc được file",[friendlyErr(err)])}};
 $("#imd").addEventListener("change",e=>{const t=e.target;if(t.id==="wleff"&&wlData&&t.value){wlData.eff=t.value;drawWL()}if(t.id==="wlonly"&&wlData){wlData.only=t.checked;drawWL()}if(t.dataset.wlm&&wlData){t.value==="stop"?wlData.stopU.add(t.dataset.wlm):wlData.stopU.delete(t.dataset.wlm);drawWL()}if(t.dataset.wlg&&wlData){t.checked?wlData.keepG.delete(t.dataset.wlg):wlData.keepG.add(t.dataset.wlg);drawWL()}});
 $("#imd").addEventListener("click",async e=>{if(e.target.id!=="wlok"||!wlData)return;
   const P=wlData.P,btn=e.target;btn.disabled=true;let n=0;
   try{for(const[id,o]of P.ops){await db.collection("workers").doc(id).set(o);allW[id]={id,...o};btn.textContent="Đang lưu "+(++n)+"/"+P.ops.length}
     applyScope();render();wlData=null;
-    $("#imb").innerHTML=`<h3>✅ Đã cập nhật danh sách công nhân</h3><div class="sh">Mới: <b>${P.newW.length}</b> · Thay đổi: <b>${P.updW.length}</b> · Ngừng theo dõi: <b>${P.gone.length}</b> · Không đổi: ${P.same}</div><div class="row" style="margin-top:10px"><button class="pri" id="impNo">Đóng</button></div>`}
+    $("#imb").innerHTML=`<h3>✅ Đã cập nhật danh sách công nhân</h3><div class="sh">Mới: <b>${P.newW.length}</b> · Thay đổi: <b>${P.updW.length}</b> · Không đổi: ${P.same}</div><div class="row" style="margin-top:10px"><button class="pri" id="impNo">Đóng</button></div>`}
   catch(er){btn.disabled=false;btn.textContent="Lỗi: "+er.message+" — thử lại"}});
 // ===== Ngừng / bật lại theo dõi: tick theo Nhà máy > Xưởng > Chuyền > Công nhân =====
 let stS=null;
@@ -1413,12 +1404,12 @@ function stUI(){
             return det("g|"+un+"|"+g,chk("g|"+un+"|"+g,ids(gw),esc(g||"(chưa có chuyền)")),
               gw.map(w=>`<label class="ck" style="margin:2px 0 2px 4px"><input type="checkbox" data-sw="${esc(w.id)}" ${S.sel.has(w.id)?"checked":""}><span>${esc(w.name||w.empNo)} <small style="color:var(--mute)">· ${esc(w.empNo)}${off&&w.movedDate?" · ngừng từ "+esc(addDays(w.movedDate,1).split("-").reverse().join("/")):""}</small></span></label>`).join(""),16)}).join(""),16)}).join(""),0)});
   const n=S.sel.size;
-  $("#imb").innerHTML=`<div data-stroot="1"><h3>⏯ Ngừng / bật lại theo dõi</h3>
+  $("#imb").innerHTML=`<div data-stroot="1"><h3>⏯ Sửa đổi danh sách theo dõi</h3>
   <div class="row" style="margin:6px 0"><button class="${off?"":"pri"}" data-sttab="on">Đang theo dõi (${nOn})</button><button class="${off?"pri":""}" data-sttab="off">Đã ngừng (${nOff})</button></div>
-  ${off?`<div class="ls">Tick công nhân (hoặc cả chuyền / xưởng) muốn <b>bật lại theo dõi</b>.</div>`:`<div class="row" style="margin:6px 0"><span class="ls" style="margin:0">Ngừng từ ngày:</span><input type="date" id="stdate" value="${S.eff}"></div>`}
+  
   <input id="stq" type="search" placeholder="Tìm tên hoặc mã NV…" value="${esc(S.q||"")}" style="width:100%;margin:6px 0;font:inherit;border:1px solid var(--line);background:var(--card);color:inherit;border-radius:8px;padding:8px">
   <div>${tree||`<div class="ls">Không có công nhân nào.</div>`}</div>
-  <div class="row" style="margin-top:10px;position:sticky;bottom:0"><button class="${off?"up":"pri"}" id="stgo" style="${off?"":"background:var(--bad)"}" ${n?"":"disabled"}>${off?"✅ Bật lại theo dõi":"⛔ Ngừng theo dõi"} (${n} CN)</button>${n?`<button id="stclr">Bỏ chọn</button>`:""}<button id="impNo">Đóng</button></div></div>`;
+  <div class="row" style="margin-top:10px;position:sticky;bottom:0"><button class="${off?"up":"pri"}" id="stgo" style="${off?"":"background:var(--bad)"}" ${n?"":"disabled"}>${off?"✅ Theo dõi lại":"⛔ Ngừng theo dõi"} (${n})</button>${n?`<button id="stclr">Bỏ chọn</button>`:""}<button id="impNo">Đóng</button></div></div>`;
   stS.map=map;$("#imb").querySelectorAll("[data-ind]").forEach(i=>i.indeterminate=true);box.scrollTop=st0;$("#imd").classList.add("show")}
 document.addEventListener("toggle",e=>{const d=e.target;if(!stS||!d.dataset||!d.dataset.sk||!$("#imb").querySelector("[data-stroot]"))return;const k=d.dataset.sk,had=stS.open.has(k);if(d.open===had)return;d.open?stS.open.add(k):stS.open.delete(k);stUI()},true);
 $("#imd").addEventListener("change",e=>{const t=e.target;if(!stS||!$("#imb").querySelector("[data-stroot]"))return;
@@ -1432,7 +1423,7 @@ $("#imd").addEventListener("click",async e=>{if(!stS||!$("#imb").querySelector("
   if(t.id!=="stgo")return;
   const off=stS.tab==="off",list=[...stS.sel].map(id=>allW[id]).filter(w=>w&&(isSuper||canW(w))),eff=stS.eff||date,dm=eff.split("-").reverse().join("/");
   if(!list.length)return;
-  if(!confirm(off?"Bật lại theo dõi "+list.length+" công nhân?":"Ngừng theo dõi "+list.length+" công nhân từ ngày "+dm+"?\n(Dữ liệu cũ vẫn được giữ.)"))return;
+  if(!confirm((off?"Theo dõi lại ":"Ngừng theo dõi ")+list.length+" công nhân?"))return;
   t.disabled=true;let n=0;
   try{for(const w of list){const o={...w};delete o.id;
       if(off){delete o.moved;delete o.movedDate;delete o.movedNote}else{o.moved=true;o.movedDate=addDays(eff,-1);o.movedNote="Ngừng theo dõi thủ công từ "+dm}
