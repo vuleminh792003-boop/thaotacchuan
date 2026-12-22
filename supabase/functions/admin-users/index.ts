@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
     if (b.action === 'reset_password') {
       if (String(b.password || '').length < 6) return json({ error: 'Mật khẩu tối thiểu 6 ký tự' }, 400);
       if (!(await canManage(b.user_id))) return json({ error: 'Không có quyền với tài khoản này' }, 403);
-      const { error } = await admin.auth.admin.updateUserById(b.user_id, { password: b.password });
+      const { error } = await admin.auth.admin.updateUserById(b.user_id, { password: b.password, user_metadata: { pw_changed: b.password !== '123456' } });
       if (error) return json({ error: error.message }, 400);
       return json({ ok: true });
     }
@@ -119,6 +119,17 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    // danh sách tài khoản đã đổi mật khẩu khỏi mặc định (chỉ trả về id, không trả mật khẩu)
+    if (b.action === 'pw_status') {
+      const changed: string[] = [];
+      for (let page = 1; page <= 20; page++) {
+        const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+        if (error) return json({ error: error.message }, 400);
+        for (const u of data.users) if ((u.user_metadata as Record<string, unknown>)?.pw_changed) changed.push(u.id);
+        if (data.users.length < 1000) break;
+      }
+      return json({ ok: true, changed });
+    }
     if (b.action === 'delete') {
       if (b.user_id === user.id) return json({ error: 'Không thể tự xóa chính mình' }, 400);
       if (!(await canManage(b.user_id))) return json({ error: 'Không có quyền với tài khoản này' }, 403);

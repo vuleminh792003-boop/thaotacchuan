@@ -866,33 +866,46 @@ const scopeVal=sp=>{const f=sp.querySelector("[data-spf]").value,u=sp.querySelec
 // Mật khẩu của tài khoản vừa tạo / vừa đặt lại trong phiên này (chỉ trong bộ nhớ, không lưu ở đâu cả; DB chỉ giữ bản mã hóa nên không thể đọc lại mật khẩu cũ)
 const credsLog={};
 const DEFPW="123456";
-async function exportUsers(P,S){
+async function exportUsers(P,S,sel){
   const RL=RLALL;
+  let chg=new Set();try{const r=await callAdmin({action:"pw_status"});chg=new Set((r&&r.changed)||[])}catch(_){}
   const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Người dùng");
-  const H=["Nhà máy","Xưởng","Chuyền","Vai trò","Tên","MSNV (đăng nhập)","Mật khẩu"];
+  const H=["Tên","Nhà máy","Xưởng","Chuyền","Vai trò","MSNV (đăng nhập)","Mật khẩu"];
   ws.addRow(H).eachCell(c=>{c.font={bold:true,name:"Arial"};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFDCE6F1"}};c.border=BD;c.alignment={horizontal:"center",vertical:"middle"}});
-  const ALL="Tất cả",jn=a=>[...a].sort((x,y)=>x.localeCompare(y,"vi",{numeric:true})).join(", ");
-  const info=p=>{if(p.role==="admin")return{f:ALL,u:ALL,g:ALL,o:0};
-    const L=S.filter(x=>x.user_id===p.user_id);if(!L.length)return{f:"(chưa giao)",u:"",g:"",o:2};
+  const jn=a=>[...a].sort((x,y)=>x.localeCompare(y,"vi",{numeric:true})).join(", ");
+  const info=p=>{const L=S.filter(x=>x.user_id===p.user_id);
+    if(p.role==="admin"||!L.length)return{f:"",u:"",g:"",o:p.role==="admin"?0:2,fs:[]};
     const F=new Set(),Un=new Set(),G=new Set();
-    L.forEach(s=>{if(s.factory){F.add(s.factory);Un.add(ALL);G.add(ALL)}else{F.add(factoryOf(s.unit));Un.add(s.unit);G.add(s.group_name||ALL)}});
-    return{f:jn(F),u:jn(Un),g:jn(G),o:1}};
+    L.forEach(s=>{if(s.factory)F.add(s.factory.toUpperCase());else{F.add(factoryOf(s.unit).toUpperCase());Un.add(s.unit);if(s.group_name)G.add(s.group_name)}});
+    return{f:jn(F),u:jn(Un),g:jn(G),o:1,fs:[...F].map(x=>x.toLowerCase())}};
   const rk={admin:0,subadmin:1,editor:2,viewer:3},cmp=(x,y)=>String(x).localeCompare(String(y),"vi",{numeric:true});
-  const rows=P.map(p=>({p,i:info(p)})).sort((A,B)=>(A.i.o-B.i.o)||cmp(A.i.f,B.i.f)||cmp(A.i.u,B.i.u)||cmp(A.i.g,B.i.g)||((rk[A.p.role]??9)-(rk[B.p.role]??9))||cmp(A.p.display_name||"",B.p.display_name||"")||cmp(A.p.username,B.p.username));
+  const rows=P.map(p=>({p,i:info(p)})).filter(({i})=>!sel||(i.o===1?i.fs.some(f=>sel.has(f)):sel.has("*")))
+    .sort((A,B)=>(A.i.o-B.i.o)||cmp(A.i.f,B.i.f)||cmp(A.i.u,B.i.u)||cmp(A.i.g,B.i.g)||((rk[A.p.role]??9)-(rk[B.p.role]??9))||cmp(A.p.display_name||"",B.p.display_name||"")||cmp(A.p.username,B.p.username));
   rows.forEach(({p,i})=>{
-    const nm=p.display_name&&p.display_name!==p.username?p.display_name:"";
-    const r=ws.addRow([i.f,i.u,i.g,RL[p.role]||p.role,nm,p.username,credsLog[p.username]||""]);
+    const nm=p.display_name&&p.display_name!==p.username?p.display_name:"Không có tên";
+    const r=ws.addRow([nm,i.f,i.u,i.g,RL[p.role]||p.role,p.username,credsLog[p.username]||(chg.has(p.user_id)?"Đã đổi":DEFPW)]);
     r.eachCell(c=>{c.font={name:"Arial"};c.border=BD});
   });
-  [14,16,24,12,26,20,18].forEach((w,i)=>ws.getColumn(i+1).width=w);
+  [26,14,16,24,12,20,16].forEach((w,i)=>ws.getColumn(i+1).width=w);
   ws.getRow(1).height=24;ws.views=[{state:"frozen",ySplit:1}];
   ws.addRow([]);
-  const n=ws.addRow(["Ghi chú: mật khẩu chỉ hiện cho tài khoản vừa tạo/đặt lại trong phiên này; các tài khoản khác để trống vì hệ thống không lưu mật khẩu gốc. Tệp này chứa mật khẩu — hãy bảo quản cẩn thận."]);n.getCell(1).font={italic:true,name:"Arial",size:10};
+  const n=ws.addRow(["Ghi chú: "+DEFPW+" là mật khẩu mặc định; \"Đã đổi\" là người dùng tự đổi (hệ thống không lưu mật khẩu đó). Xưởng/Chuyền để trống = phụ trách cả cấp trên. Tệp này chứa mật khẩu — hãy bảo quản cẩn thận."]);n.getCell(1).font={italic:true,name:"Arial",size:10};
   const buf=await wb.xlsx.writeBuffer();
   await downloads.save({filename:todayStr().split("-").reverse().join("-")+" Danh sách người dùng.xlsx",data:new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})});
-  toast("Đã xuất danh sách ("+Object.keys(credsLog).length+" tài khoản có mật khẩu)",3500);
+  toast("Đã xuất "+rows.length+" tài khoản",3000);
 }
-const parseCodes=t=>[...new Set(String(t||"").split(/[\s,;]+/).map(x=>x.trim().toLowerCase().replace(/[^a-z0-9._-]/g,"")).filter(Boolean))];
+function expPick(P,S){
+  const cntF={};S.forEach(s=>{const f=s.factory||factoryOf(s.unit);(cntF[f]=cntF[f]||new Set()).add(s.user_id)});
+  const nO=P.filter(p=>p.role==="admin"||!S.some(s=>s.user_id===p.user_id)).length;
+  $("#imb").innerHTML=`<h3>⬇ Xuất danh sách tài khoản</h3><div class="ulist2" style="padding:8px 12px">${Object.keys(cntF).sort().map(f=>`<label class="ck"><input type="checkbox" data-xf="${esc(f)}" checked><span><b>${esc(f.toUpperCase())}</b> <small style="color:var(--mute)">· ${cntF[f].size} tài khoản</small></span></label>`).join("")}${nO?`<label class="ck"><input type="checkbox" data-xf="*" checked><span><b>Admin &amp; chưa giao phạm vi</b> <small style="color:var(--mute)">· ${nO}</small></span></label>`:""}</div>
+  <div class="row" style="margin-top:10px"><button class="pri" id="xgo">⬇ Tải xuống</button><button id="xback">Quay lại</button></div>`;
+  $("#imb").onchange=null;$("#imb").oninput=null;
+  $("#imb").onclick=async e=>{const T=e.target;
+    if(T.id==="xback"){usersUI(true,true);return}
+    if(T.id!=="xgo")return;
+    const sel=new Set([...$("#imb").querySelectorAll("[data-xf]:checked")].map(i=>i.dataset.xf));
+    if(!sel.size){toast("Chọn ít nhất một mục");return}
+    T.disabled=true;try{await exportUsers(P,S,sel);usersUI(true,true)}catch(er){toast("Lỗi: "+(er.message||er),3500);T.disabled=false}}}const parseCodes=t=>[...new Set(String(t||"").split(/[\s,;]+/).map(x=>x.trim().toLowerCase().replace(/[^a-z0-9._-]/g,"")).filter(Boolean))];
 // Chọn phạm vi bằng ô tích: nhà máy > xưởng > chuyền, lấy từ dữ liệu hiện có. Khóa tích tạo thành: F|reg2, U|2U01, G|2U01|tên chuyền
 const selToScopes=sel=>{const F=new Set(),Un=new Set(),out=[];
   [...sel].forEach(k=>{if(k[0]==="F")F.add(k.slice(2))});
@@ -924,15 +937,15 @@ function scopeChecklist(U,uid,selIn){
       [...m[f][u]].sort().map(g=>{const dG=dU||sU.has(u);return `<label>${inp(`data-nsel="G|${u}|${esc(g)}" ${fa} ${ck("G|"+u+"|"+g)}`,ME.covers({unit:u,group:g}))} ${esc(g)}</label>`}).join("")+`</div></details>`}).join("")+`</details>`).join("")||'<div class="ls">Chưa có xưởng/chuyền nào — hãy tải file công nhân trước.</div>';
   const title=uid?"📍 Phạm vi được xem/nhập:":"📍 Phân quyền:";
   return `<details class="scl" ${uid||U.scOpen?"open":""}><summary>${title} <span ${uid?"":'id="nsum"'} class="nsum">${esc(selText(sel))}</span></summary><div class="scbox">${body}</div></details>`;
-}const freshU=()=>({codes:"",name:"",pw:DEFPW,sel:new Set(),open:new Set(),newSel:new Set(),role:"editor",exp:new Set(),scOpen:true,q:"",nos:false,err:""});
+}const freshU=()=>({draft:{},data:null,codes:"",name:"",pw:DEFPW,sel:new Set(),open:new Set(),newSel:new Set(),role:"editor",exp:new Set(),scOpen:true,q:"",nos:false,err:""});
 let uState=freshU();
-async function usersUI(keep){
+async function usersUI(keep,cached){
   if(!isAdm)return;
   if(!keep)uState=freshU();
   const U=uState,box=$("#imb").parentElement,st=keep?box.scrollTop:0;
   if(!keep)$("#imb").innerHTML='<h3>👥 Người dùng &amp; phân quyền</h3><div class="ls">Đang tải…</div>';
   $("#imd").classList.add("show");
-  let P,S;try{const[a,b]=await Promise.all([sb.from("profiles").select("*").order("username"),sb.from("user_scopes").select("*")]);if(a.error)throw a.error;if(b.error)throw b.error;P=a.data;S=b.data||[]}catch(e){$("#imb").innerHTML='<h3>Lỗi</h3><div class="ls">'+esc(e.message||e)+'</div><button id="impNo">Đóng</button>';return}
+  let P,S;if(cached&&U.data){P=U.data[0];S=U.data[1]}else try{const[a,b]=await Promise.all([sb.from("profiles").select("*").order("username"),sb.from("user_scopes").select("*")]);if(a.error)throw a.error;if(b.error)throw b.error;P=a.data;S=b.data||[];U.data=[P,S]}catch(e){$("#imb").innerHTML='<h3>Lỗi</h3><div class="ls">'+esc(e.message||e)+'</div><button id="impNo">Đóng</button>';return}
   const RL=RLALL,scp=id=>S.filter(x=>x.user_id===id);
   const sc2=s=>({factory:s.factory,unit:s.unit,group:s.group_name});
   const chip=(s,rm)=>`<span class="badge" style="background:var(--bg);border:1px solid var(--line)">${esc(scopeLabel(s))} <b data-rm="${rm}" style="cursor:pointer;color:var(--bad)"> ✕</b></span>`;
@@ -943,17 +956,17 @@ async function usersUI(keep){
   const scSel=id=>new Set(scp(id).map(s=>s.factory?"F|"+s.factory:s.group_name?"G|"+s.unit+"|"+s.group_name:"U|"+s.unit));
   const noScope=p=>p.role!=="admin"&&!scp(p.user_id).length;
   const nNo=P.filter(noScope).length,ids=[...U.sel].filter(id=>P.some(p=>p.user_id===id));
-  const row=p=>{const id=p.user_id,sh=short(p),open=U.open.has(id),me=id===ME.id,nm=p.display_name&&p.display_name!==p.username?p.display_name:"";
+  const row=p=>{const id=p.user_id,sh=short(p),open=U.open.has(id),me=id===ME.id,nm=p.display_name&&p.display_name!==p.username?p.display_name:"",d=open?(U.draft[id]=U.draft[id]||{name:nm,username:p.username,role:p.role,sel:scSel(id)}):null;
     return `<div class="ur ${p.active?"":"off"}" data-uid="${id}" data-s="${esc((p.username+" "+nm).toLowerCase())}" data-nos="${noScope(p)?1:0}">
     <div class="urh"><input type="checkbox" data-usel="${id}" ${U.sel.has(id)?"checked":""} ${me?"disabled":""}>
-     <div class="urn" data-uopen="${id}"><b>${esc(p.username)}</b> ${nm?`<small>${esc(nm)}</small>`:`<small style="color:var(--mute)">chưa có tên</small>`}</div>
+     <div class="urn" data-uopen="${id}"><b>${nm?esc(nm):`<span style="color:var(--mute)">chưa có tên</span>`}</b> <small>${esc(p.username)}</small></div>
      <span class="rl rl-${p.role}">${RL[p.role]||p.role}</span>
      <span class="urs" data-uopen="${id}">${sh?esc(sh):'<b style="color:var(--bad)">chưa giao</b>'}</span>
      ${p.active?"":'<span class="badge" style="background:var(--badbg);color:var(--bad)">Khóa</span>'}
      ${open?`<button type="button" data-uopen="${id}" data-usave="1" class="ed" style="background:var(--pri);color:#fff;border-color:var(--pri)">💾 Lưu</button><button type="button" data-uopen="${id}" class="ed">Đóng</button>`:`<button type="button" data-uopen="${id}" class="ed">✎ Sửa</button>`}</div>
-    ${open?`<div class="urb"><div class="row" style="margin-bottom:6px"><input data-un="${id}" value="${esc(nm)}" placeholder="Tên" style="flex:1 1 140px" autocomplete="off"><input data-uu="${id}" value="${esc(p.username)}" placeholder="Mã nhân viên" style="flex:1 1 120px" autocapitalize="off" autocomplete="off"></div><div class="row"><select data-ur="${id}">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===p.role?"selected":""}>${v}</option>`).join("")}</select>
+    ${open?`<div class="urb"><div class="row" style="margin-bottom:6px"><input data-un="${id}" value="${esc(d.name)}" placeholder="Tên" style="flex:1 1 140px" autocomplete="off"><input data-uu="${id}" value="${esc(d.username)}" placeholder="Mã nhân viên" style="flex:1 1 120px" autocapitalize="off" autocomplete="off"></div><div class="row"><select data-ur="${id}">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===d.role?"selected":""}>${v}</option>`).join("")}</select>
       <button type="button" data-upw="${id}">🔑 Đặt mật khẩu</button>${me?"":`<button type="button" data-uact="${id}" style="${p.active?"color:var(--bad)":""}">${p.active?"Khóa":"Mở khóa"}</button>`}</div>
-      ${p.role==="admin"?"":`${scopeChecklist(U,id,scSel(id))}`}</div>`:""}</div>`};
+      ${d.role==="admin"?"":`${scopeChecklist(U,id,d.sel)}`}</div>`:""}</div>`};
   $("#imb").innerHTML=`<h3>👥 Người dùng &amp; phân quyền</h3>
   <div class="sh"><b>Tạo tài khoản</b>
    <div class="row" style="margin-top:6px"><input id="nname" placeholder="Tên" value="${esc(U.name)}" style="flex:1 1 140px" autocomplete="off"><input id="ncodes" placeholder="Mã nhân viên (nhiều mã: cách nhau bằng dấu phẩy)" value="${esc(U.codes)}" style="flex:1 1 200px" autocapitalize="off" autocomplete="off"><select id="nrole" title="Chức năng">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===U.role?"selected":""}>${v}</option>`).join("")}</select><button class="pri" id="nadd">＋ Tạo tài khoản</button></div>
@@ -966,7 +979,7 @@ async function usersUI(keep){
   <div class="ulist2" id="ulist">${P.map(row).join("")||'<div class="ls">Chưa có người dùng.</div>'}</div>
   <div class="row" style="margin-top:10px"><button id="utr" class="up">⬆ Tải danh sách trainer (.xlsx)</button><button id="uexp" class="pri">⬇ Xuất danh sách (.xlsx)</button><button id="impNo">Đóng</button></div>`;
   box.scrollTop=st;
-  const msg=e=>toast("Lỗi: "+(e.message||e),3500),again=k=>usersUI(k);
+  const msg=e=>toast("Lỗi: "+(e.message||e),3500),again=(k,c)=>usersUI(k,c);
   $("#imb").querySelectorAll("[data-sp]").forEach(sp=>scopeCascade(sp));
   const filt=()=>{const q=U.q.trim().toLowerCase();document.querySelectorAll("#ulist .ur").forEach(r=>{r.hidden=!((!q||r.dataset.s.includes(q))&&(!U.nos||r.dataset.nos==="1"))})};filt();
   const upCount=()=>{const c=parseCodes($("#ncodes").value),ex=new Set(P.map(p=>p.username)),n=c.filter(x=>!ex.has(x)).length;$("#ncount").textContent=c.length?(n+" mã mới"+(c.length-n?" · "+(c.length-n)+" đã tồn tại":"")):"";$("#nadd").textContent=n?"＋ Tạo "+n+" tài khoản":"＋ Tạo tài khoản";const nn=$("#nname");nn.disabled=c.length>1;nn.placeholder=c.length>1?"Tên tự lấy theo công nhân":"Tên"};upCount();
@@ -976,27 +989,17 @@ async function usersUI(keep){
   $("#imb").querySelectorAll("details.scn").forEach(d=>d.ontoggle=()=>{d.open?U.exp.add(d.dataset.ex):U.exp.delete(d.dataset.ex)});
   $("#ncodes").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("#nadd").click()}};
   $("#imb").oninput=e=>{const t=e.target;
-    if(t.id==="nname"){U.name=t.value}else if(t.id==="ncodes"){U.codes=t.value;upCount()}else if(t.id==="usq"){U.q=t.value;filt()}};
+    if(t.dataset.un&&U.draft[t.dataset.un]){U.draft[t.dataset.un].name=t.value}else if(t.dataset.uu&&U.draft[t.dataset.uu]){U.draft[t.dataset.uu].username=t.value}else if(t.id==="nname"){U.name=t.value}else if(t.id==="ncodes"){U.codes=t.value;upCount()}else if(t.id==="usq"){U.q=t.value;filt()}};
   $("#imb").onchange=async e=>{const t=e.target;
     if(t.matches("[data-spf],[data-spu]")){const sp=t.closest("[data-sp]");if(t.matches("[data-spf]"))sp.querySelector("[data-spu]").value="";scopeCascade(sp);return}
     if(t.dataset.nsel){const k=t.dataset.nsel,uid=t.dataset.for;
-      if(uid){ // sửa phạm vi của một người: lưu ngay
-        const sel=scSel(uid);scToggle(sel,k,t.checked);
-        try{const want=selToScopes(sel),key=s=>(s.factory||"")+"|"+(s.unit||"")+"|"+(s.group_name||""),have=scp(uid),wk=new Set(want.map(key)),hk=new Set(have.map(key));
-          const del=have.filter(s=>!wk.has(key(s))).map(s=>s.id);
-          if(del.length){const{error}=await sb.from("user_scopes").delete().in("id",del);if(error)throw error}
-          for(const s of want)if(!hk.has(key(s)))await addScope(uid,s.factory?{factory:s.factory}:{unit:s.unit,group_name:s.group_name||null});
-        }catch(er){msg(er)}again(true);return}
+      if(uid){const dd=U.draft[uid];if(dd)scToggle(dd.sel,k,t.checked);again(true,true);return} // chỉ sửa bản nháp, bấm Lưu mới ghi
       scToggle(U.newSel,k,t.checked);
       document.querySelectorAll("details.scl input[data-nsel]:not([data-for])").forEach(c=>{c.checked=scEff(U.newSel,c.dataset.nsel)});
       $("#nsum").textContent=selText(U.newSel);return}    if(t.id==="nrole"){U.role=t.value;return}
-    if(t.dataset.un||t.dataset.uu){const id=t.dataset.un||t.dataset.uu,p=P.find(x=>x.user_id===id);if(!p)return;
-      try{if(t.dataset.un){await callAdmin({action:"update",user_id:id,display_name:t.value});toast("Đã lưu tên")}
-        else{const nu=cleanUser(t.value);if(!nu||nu===p.username){t.value=p.username;return}
-          if(!confirm("Đổi mã nhân viên "+p.username+" → "+nu+"?\nNgười này sẽ đăng nhập bằng mã mới (mật khẩu giữ nguyên)."))return;
-          await callAdmin({action:"update",user_id:id,username:nu});toast("Đã đổi mã nhân viên")}
-        again(true)}catch(er){msg(er);again(true)}return}
-    if(t.dataset.usel){t.checked?U.sel.add(t.dataset.usel):U.sel.delete(t.dataset.usel);again(true);return}
+    if(t.dataset.un||t.dataset.uu)return;
+    if(t.dataset.ur){const dd=U.draft[t.dataset.ur];if(dd){dd.role=t.value;again(true,true)}return}
+    if(t.dataset.usel){t.checked?U.sel.add(t.dataset.usel):U.sel.delete(t.dataset.usel);again(true,true);return}
     if(t.id==="usall"){document.querySelectorAll("#ulist .ur:not([hidden]) [data-usel]:not(:disabled)").forEach(c=>{t.checked?U.sel.add(c.dataset.usel):U.sel.delete(c.dataset.usel)});again(true);return}
     try{if(t.dataset.ur){if(t.dataset.ur===ME.id&&t.value!=="admin"){toast("Không tự hạ quyền của chính mình");again(true);return}
         const{error}=await sb.from("profiles").update({role:t.value}).eq("user_id",t.dataset.ur);if(error)throw error;again(true)}
@@ -1004,7 +1007,7 @@ async function usersUI(keep){
   $("#imb").onclick=async e=>{
     const T=e.target;
     if(T.id==="impNo"){$("#imd").classList.remove("show");return}
-    if(T.id==="uexp"){exportUsers(P,S).catch(er=>msg(er));return}
+    if(T.id==="uexp"){expPick(P,S);return}
     if(T.id==="utr"){$("#ftr").click();return}
     if(T.id==="unos"){U.nos=!U.nos;T.classList.toggle("on",U.nos);filt();return}
     if(T.id==="nadd"){const codes=parseCodes($("#ncodes").value),pw=DEFPW,nscopes=selToScopes(U.newSel);
@@ -1018,7 +1021,22 @@ async function usersUI(keep){
         try{await callAdmin({action:"create",username:c,password:pw,display_name:(codes.length===1&&U.name.trim())||(wk&&wk.name)||c,role:$("#nrole").value,scopes:nscopes});credsLog[c]=pw;ok++}catch(er){fails.push(c+": "+(er.message||er))}}
       U.codes=fails.length?todo.filter(c=>fails.some(f=>f.startsWith(c+":"))).join(", "):"";if(!fails.length)U.name="";if(!fails.length)U.newSel=new Set();U.err=fails.length?"Không tạo được "+fails.length+" tài khoản:\n"+fails.slice(0,8).join("\n"):"";
       toast("Đã tạo "+ok+" tài khoản"+(fails.length?" · lỗi "+fails.length:"")+(ok?" — nhớ bấm Xuất danh sách để lưu mật khẩu":""),5000);again(true);return}
-    const op=T.closest("[data-uopen]");if(op){const id=op.dataset.uopen;if(U.open.has(id)){U.open.delete(id);if(op.dataset.usave)toast("Đã lưu")}else U.open.add(id);again(true);return}
+    const sv=T.closest("[data-usave]");if(sv){const id=sv.dataset.uopen,p=P.find(x=>x.user_id===id),d=U.draft[id];if(!p||!d)return;
+      const nmOld=p.display_name&&p.display_name!==p.username?p.display_name:"",nu=cleanUser(d.username),body={action:"update",user_id:id};let ch=false;
+      if(!nu){toast("Mã nhân viên không hợp lệ");return}
+      if(id===ME.id&&d.role!=="admin"&&p.role==="admin"){toast("Không tự hạ quyền của chính mình");return}
+      if(nu!==p.username){if(!confirm("Đổi mã nhân viên "+p.username+" → "+nu+"?\nNgười này sẽ đăng nhập bằng mã mới (mật khẩu giữ nguyên)."))return;body.username=nu;ch=true}
+      if(d.name.trim()!==nmOld){body.display_name=d.name.trim();ch=true}
+      sv.disabled=true;
+      try{if(ch)await callAdmin(body);
+        if(d.role!==p.role){const{error}=await sb.from("profiles").update({role:d.role}).eq("user_id",id);if(error)throw error}
+        if(d.role!=="admin"){const want=selToScopes(d.sel),key=s=>(s.factory||"")+"|"+(s.unit||"")+"|"+(s.group_name||""),have=scp(id),wk=new Set(want.map(key)),hk=new Set(have.map(key));
+          const del=have.filter(s=>!wk.has(key(s))).map(s=>s.id);
+          if(del.length){const{error}=await sb.from("user_scopes").delete().in("id",del);if(error)throw error}
+          for(const s of want)if(!hk.has(key(s)))await addScope(id,s.factory?{factory:s.factory}:{unit:s.unit,group_name:s.group_name||null})}
+        U.open.delete(id);delete U.draft[id];toast("Đã lưu");again(true)}catch(er){sv.disabled=false;msg(er)}return}
+    const hd=T.closest(".urh"),op=T.closest("[data-uopen]")||(hd&&!T.closest("input,select")?{dataset:{uopen:hd.parentElement.dataset.uid}}:null);
+    if(op){const id=op.dataset.uopen;if(U.open.has(id)){U.open.delete(id);delete U.draft[id]}else U.open.add(id);again(true,true);return}
     const rm=T.closest("[data-rm]");if(rm){const k=rm.dataset.rm;
       try{const{error}=await sb.from("user_scopes").delete().eq("id",+k.slice(1));if(error)throw error;again(true)}catch(er){msg(er)}return}
     const ad=T.closest("[data-spadd]");if(ad){const sp=ad.closest("[data-sp]"),v=scopeVal(sp);if(!v){toast("Chọn nhà máy trước");return}
@@ -1454,6 +1472,6 @@ function myPwUI(err){
     let{data:ss}=await sb.auth.getSession();
     if(!ss.session){const rf=await sb.auth.refreshSession();ss=rf.data||{}} // thử gia hạn phiên trước
     if(!ss.session){$("#imb").innerHTML=`<h3>🔑 Đổi mật khẩu của tôi</h3><div class="ls" style="color:var(--bad);margin:8px 0">Phiên đăng nhập đã hết hạn nên chưa đổi được. Hãy đăng xuất, đăng nhập lại rồi đổi mật khẩu.</div><div class="row"><button class="pri" id="mplo">Đăng xuất & đăng nhập lại</button></div>`;$("#mplo").onclick=()=>logout();return}
-    const{error}=await sb.auth.updateUser({password:a});
+    const{error}=await sb.auth.updateUser({password:a,data:{pw_changed:a!==DEFPW}});
     if(error){myPwUI(error.message);return}
     $("#imd").classList.remove("show");toast("Đã đổi mật khẩu",2500)}}
