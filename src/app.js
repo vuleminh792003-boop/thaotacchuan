@@ -35,6 +35,9 @@ let isAdm=false,isSuper=false,assign={},people={},assignOK=false;
 const can=(u,g)=>ME.can(u,g);
 const canW=w=>!!w&&ME.can(w.unit,w.group);
 const dis=w=>canW(w)?"":"disabled";
+let NAMES=[]; // tên hiển thị của các tài khoản — dùng làm danh sách xổ xuống cho Sup / Trainer
+async function loadNames(P){try{if(!P){if(!isAdm)return;const r=await sb.from("profiles").select("username,display_name");if(r.error)return;P=r.data}
+  NAMES=[...new Set(P.filter(p=>p.display_name&&p.display_name.trim()&&p.display_name!==p.username).map(p=>p.display_name.trim()))].sort((a,b)=>a.localeCompare(b,"vi"))}catch(_){}}
 const RLALL={admin:"Quản trị",subadmin:"Admin nhỏ",editor:"Nhập liệu",viewer:"Chỉ xem"};
 const roleOpts=()=>ME.isAdmin()?RLALL:{editor:RLALL.editor,viewer:RLALL.viewer}; // admin nhỏ chỉ được giao 2 vai trò này
 // Dữ liệu thô từ store -> chỉ giữ những CN (và bản ghi của họ) nằm trong phạm vi của user.
@@ -48,7 +51,7 @@ function applyScope(){
   const us=[...new Set([...base,...Object.values(workers).map(w=>w.unit)])].sort();UNITS.length=0;UNITS.push(...us);
 }
 async function init(){
-  isAdm=ME.isManager();isSuper=ME.isAdmin(); // isAdm = admin lớn hoặc admin nhỏ; isSuper = chỉ admin lớn
+  isAdm=ME.isManager();isSuper=ME.isAdmin();loadNames(); // isAdm = admin lớn hoặc admin nhỏ; isSuper = chỉ admin lớn
   $("#admb").hidden=false;
   render();
   db.collection("workers").onSnapshot(s=>{allW={};docsOf(s).forEach(w=>allW[w.id]=w);applyScope();soft();wkL=true;tryDaily()});
@@ -342,11 +345,14 @@ async function makeTpl(kind){
     ws.getCell(5,8).value="Sup";ws.getCell(5,9).value="Trainer";hdr(ws.getCell(5,8));hdr(ws.getCell(5,9));
     const d=todayStr().split("-").reverse().join("/");
     if(withData){ws.mergeCells(4,10,4,14);hdr(ws.getCell(4,10));ws.getCell(4,10).value=d;["TT","Chất lượng","%Eff","Kết quả","Chú thích"].forEach((h,i)=>{ws.getCell(5,10+i).value=h;hdr(ws.getCell(5,10+i))});for(let c=11;c<=14;c++)hdr(ws.getCell(4,c))}
+    if(isAdm&&!NAMES.length)await loadNames();
     const S=[["2U01","100001","NGUYỄN VĂN A","201S05","Chắp sườn","ST-001","S","Nga","Thúy"],["2U01","100002","TRẦN THỊ B","201S05","Tra tay","ST-001","M","Nga","Thúy"],["2U01","100003","LÊ THỊ C","201S17+18","Tra tay","ST-002","N","Hằng","Thúy"]];
+    if(NAMES.length){S.forEach(r=>{r[7]=NAMES[0];r[8]=NAMES[NAMES.length>1?1:0]});const ds=wb.addWorksheet("DS");NAMES.forEach((n,i)=>{ds.getCell(i+1,1).value=n});ds.state="hidden";
+      for(let r=6;r<=1500;r++)for(const c of [8,9])ws.getCell(r,c).dataValidation={type:"list",allowBlank:true,formulae:["DS!$A$1:$A$"+NAMES.length],showErrorMessage:true,errorStyle:"stop",errorTitle:"Chọn trong danh sách",error:"Chọn tên có sẵn trong danh sách (tên tài khoản)."}}
     S.forEach((r,i)=>{const row=ws.getRow(6+i);r.forEach((v,k)=>{row.getCell(k+1).value=v});if(withData){row.getCell(10).value=2;row.getCell(11).value=4;row.getCell(12).value=0.85;row.getCell(12).numFmt="0%";row.getCell(13).value="V"}
       for(let c=1;c<=(withData?14:9);c++)cell(row.getCell(c))});
     [8,12,26,14,14,10,8,12,12,12,12,12,10,24].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.views=[{state:"frozen",xSplit:3,ySplit:5}];
-    guide(withData?["Hướng dẫn: Template cập nhật eff (Tải file lên)","Bước 1. Xóa 3 dòng ví dụ ở bên dưới.","Bước 2. Mỗi công nhân một dòng: Unit (ví dụ 2U01), Emp. No. (mã NV, chỉ chữ và số), Emp.Name, Emp. Group (chuyền).","Bước 3. Điền dữ liệu từng ngày vào khối 5 cột: TT, Chất lượng (0-5), %Eff (ví dụ 85% hoặc 0.85), Kết quả (V hoặc X), Chú thích. Ngày ghi ở ô trên cùng của khối, dạng dd/mm/yyyy.","Bước 4. Thêm ngày: sao chép khối 5 cột sang bên phải rồi đổi ngày.","Bước 5. Công nhân nghỉ hoặc chuyển đi: tô xám ô tên.","Bước 6. Lưu file, vào Admin → ⬆ Tải file lên (cập nhật eff).","Lưu ý: file này chủ yếu để cập nhật eff theo ngày. Nếu có thay đổi nhỏ về chuyền, tên hoặc công nhân mới, app cũng tự cập nhật theo file. Cập nhật cả danh sách xưởng thì dùng Cập nhật danh sách công nhân."]:["Hướng dẫn: Template cập nhật danh sách công nhân","Bước 1. Xóa 3 dòng ví dụ ở bên dưới.","Bước 2. Mỗi công nhân một dòng: Unit (ví dụ 2U01), Emp. No. (mã NV, chỉ chữ và số, không trùng), Emp.Name, Emp. Group (chuyền, ghi đúng như đang dùng, ví dụ 201S17+18).","Bước 3. Cột Sup và Trainer điền nếu có.","Bước 4. Lưu file, vào Admin → ⬆ Cập nhật danh sách công nhân, chọn ngày áp dụng.","Bước 5. Công nhân của xưởng có trong file mà không có trong danh sách sẽ bị ngừng theo dõi. Chỉ thêm vài người thì tick ô Chỉ thêm và sửa."]);
+    guide(withData?["Hướng dẫn: Template cập nhật eff (Tải file lên)","Bước 1. Xóa 3 dòng ví dụ ở bên dưới.","Bước 2. Mỗi công nhân một dòng: Unit (ví dụ 2U01), Emp. No. (mã NV, chỉ chữ và số), Emp.Name, Emp. Group (chuyền). Sup, Trainer: chọn tên trong danh sách xổ xuống.","Bước 3. Điền dữ liệu từng ngày vào khối 5 cột: TT, Chất lượng (0-5), %Eff (ví dụ 85% hoặc 0.85), Kết quả (V hoặc X), Chú thích. Ngày ghi ở ô trên cùng của khối, dạng dd/mm/yyyy.","Bước 4. Thêm ngày: sao chép khối 5 cột sang bên phải rồi đổi ngày.","Bước 5. Công nhân nghỉ hoặc chuyển đi: tô xám ô tên.","Bước 6. Lưu file, vào Admin → ⬆ Tải file lên (cập nhật eff).","Lưu ý: file này chủ yếu để cập nhật eff theo ngày. Nếu có thay đổi nhỏ về chuyền, tên hoặc công nhân mới, app cũng tự cập nhật theo file. Cập nhật cả danh sách xưởng thì dùng Cập nhật danh sách công nhân."]:["Hướng dẫn: Template cập nhật danh sách công nhân","Bước 1. Xóa 3 dòng ví dụ ở bên dưới.","Bước 2. Mỗi công nhân một dòng: Unit (ví dụ 2U01), Emp. No. (mã NV, chỉ chữ và số, không trùng), Emp.Name, Emp. Group (chuyền, ghi đúng như đang dùng, ví dụ 201S17+18).","Bước 3. Cột Sup và Trainer: bấm vào ô, chọn tên trong danh sách xổ xuống (tên tài khoản).","Bước 4. Lưu file, vào Admin → ⬆ Cập nhật danh sách công nhân.","Lưu ý: file chỉ thêm công nhân mới và sửa thông tin, không xóa hay ngừng theo dõi ai. Muốn ngừng theo dõi: Admin → Sửa đổi danh sách theo dõi."]);
   }
   const buf=await wb.xlsx.writeBuffer();
   await downloads.save({filename:fname,data:new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})});
@@ -599,6 +605,8 @@ function drawer(){
   const r=nw?{}:(records[rid(date,w.id)]||{});
   const recs=nw?[]:Object.values(records).filter(x=>x.w===w.id&&(ttAny(x)||x.cl!=null||x.eff!=null||x.kq||x.note)).sort((a,b)=>a.date.localeCompare(b.date));
   const fld=(k,l,t)=>`<div><label>${l}</label><input data-f2="${k}" value="${esc(w[k]??"")}" ${t||""}></div>`;
+  const nameSel=(k,l)=>{const cur=String(w[k]??""),base=isAdm&&NAMES.length?NAMES:[...new Set(Object.values(allW).map(x=>x[k]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"vi")),L=cur&&!base.includes(cur)?[cur,...base]:base;
+    return `<div><label>${l}</label><select data-f2="${k}"><option value="">—</option>${L.map(n=>`<option value="${esc(n)}" ${n===cur?"selected":""}>${esc(n)}${base.includes(n)?"":" (chưa có tài khoản)"}</option>`).join("")}</select></div>`};
   $("#panel").innerHTML=`<div class="row"><b style="font-size:16px">${nw?"Thêm công nhân":esc(w.name)}</b><span class="sp"></span><button id="x">Đóng</button></div>
   ${nw?"":`<div class="big" style="margin-top:10px">${photoUrl(w)?`<img src="${esc(photoUrl(w))}" alt="" onerror="this.replaceWith(document.createTextNode('👤'))">`:"👤"}</div>
   <div class="row" style="margin:8px 0"><button class="pri" id="cam">📷 Chụp ảnh</button><button id="gal">Chọn ảnh</button></div>
@@ -607,7 +615,7 @@ function drawer(){
   <h3 style="margin:14px 0 4px;font-size:14px" id="frm">✎ Sửa thông tin công nhân</h3>
   <div class="f">${fld("empNo","Mã NV")}${fld("name","Họ tên")}
   <div><label>Unit</label><input data-f2="unit" list="unitdl" value="${esc(w.unit||"")}" placeholder="2U01" style="width:100%"><datalist id="unitdl">${UNITS.map(u=>`<option value="${u}">`).join("")}</datalist></div>
-  ${fld("group","Chuyền")}${fld("opt","Công đoạn")}${fld("style","Style")}${fld("scp","SCP")}${fld("sup","Sup")}${fld("trainer","Trainer")}</div>
+  ${fld("group","Chuyền")}${fld("opt","Công đoạn")}${fld("style","Style")}${fld("scp","SCP")}${nameSel("sup","Sup")}${nameSel("trainer","Trainer")}</div>
   <div style="margin:0 0 12px"><label style="font-size:12px;color:var(--mute);display:block">Ghi chú chung về CN (không theo ngày)</label><textarea class="gnote" data-f2="note" rows="3" style="width:100%;font:inherit;border:1px solid var(--line);background:var(--card);color:inherit;border-radius:8px;padding:8px">${esc(w.note||"")}</textarea></div>
   <div class="row"><button class="pri" id="sv">Lưu thông tin</button>${nw||!isSuper?"":'<button id="del" style="color:var(--bad)">Xóa CN</button>'}</div>`;
   $("#dr").classList.add("show");
@@ -946,7 +954,7 @@ async function usersUI(keep,cached){
   if(!keep)$("#imb").innerHTML='<h3>👥 Người dùng &amp; phân quyền</h3><div class="ls">Đang tải…</div>';
   $("#imd").classList.add("show");
   let P,S;if(cached&&U.data){P=U.data[0];S=U.data[1]}else try{const[a,b]=await Promise.all([sb.from("profiles").select("*").order("username"),sb.from("user_scopes").select("*")]);if(a.error)throw a.error;if(b.error)throw b.error;P=a.data;S=b.data||[];U.data=[P,S]}catch(e){$("#imb").innerHTML='<h3>Lỗi</h3><div class="ls">'+esc(e.message||e)+'</div><button id="impNo">Đóng</button>';return}
-  const RL=RLALL,scp=id=>S.filter(x=>x.user_id===id);
+  loadNames(P);const RL=RLALL,scp=id=>S.filter(x=>x.user_id===id);
   const sc2=s=>({factory:s.factory,unit:s.unit,group:s.group_name});
   const chip=(s,rm)=>`<span class="badge" style="background:var(--bg);border:1px solid var(--line)">${esc(scopeLabel(s))} <b data-rm="${rm}" style="cursor:pointer;color:var(--bad)"> ✕</b></span>`;
   const short=p=>{if(p.role==="admin")return "Toàn bộ";const L=scp(p.user_id);if(!L.length)return null;
@@ -1029,6 +1037,9 @@ async function usersUI(keep,cached){
       if(d.name.trim()!==nmOld){body.display_name=d.name.trim();ch=true}
       sv.disabled=true;
       try{if(ch)await callAdmin(body);
+        if(body.display_name&&nmOld&&body.display_name!==nmOld){let nn=0;for(const w of Object.values(allW)){if(w.trainer!==nmOld&&w.sup!==nmOld)continue;const o={...w};delete o.id;if(w.trainer===nmOld)o.trainer=body.display_name;if(w.sup===nmOld)o.sup=body.display_name;
+            try{await db.collection("workers").doc(w.id).set(o);allW[w.id]={id:w.id,...o};nn++}catch(_){}}
+          if(nn){applyScope();render();toast("Đã đổi tên "+nn+" công nhân (Sup/Trainer) theo tên mới",3500)}}
         if(d.role!==p.role){const{error}=await sb.from("profiles").update({role:d.role}).eq("user_id",id);if(error)throw error}
         if(d.role!=="admin"){const want=selToScopes(d.sel),key=s=>(s.factory||"")+"|"+(s.unit||"")+"|"+(s.group_name||""),have=scp(id),wk=new Set(want.map(key)),hk=new Set(have.map(key));
           const del=have.filter(s=>!wk.has(key(s))).map(s=>s.id);
@@ -1240,7 +1251,7 @@ function parseSheet(ws,nameMap){
     if(!d)continue;const b={d,tt:c};
     for(let k=c;k<c+5;k++){const sh=norm(cv(sub.getCell(k)));if(k>c&&(sh==="tt"||sh==="số điểm dừng"))break;if(sh==="chất lượng")b.cl=k;else if(sh==="%eff")b.eff=k;else if(sh==="kết quả")b.kq=k;else if(sh==="chú thích"||sh==="ghi chú")b.note=k}
     blocks.push(b)}
-  const sn=String(ws.name).replace(/\s+/g,"").toUpperCase(),fromName=UNIT_RE.test(sn)?sn:null,workers=[],records=[],probs=[],sheet=String(ws.name);let invalid=0;
+  const sn=String(ws.name).replace(/\s+/g,"").toUpperCase(),fromName=UNIT_RE.test(sn)?sn:null,workers=[],records=[],probs=[],sheet=String(ws.name),seenN=new Set();let invalid=0;
   if(!cols.unit&&!fromName)probs.push(PRB("error",sheet,hr,"Không có cột \"Unit\" và tên sheet cũng không phải mã xưởng (như 2U01)","Thêm cột Unit (ghi 2U01, 2U02…) ở hàng tiêu đề, hoặc đổi tên sheet thành mã xưởng."));
   if(!cols.name)probs.push(PRB("warn",sheet,hr,"Không có cột \"Emp.Name\" — tên công nhân sẽ dùng mã nhân viên","Thêm cột Emp.Name."));if(!cols.group)probs.push(PRB("warn",sheet,hr,"Không có cột \"Emp. Group\" — công nhân sẽ không có chuyền","Thêm cột Emp. Group (tên chuyền)."));
   for(let r=hr+2;r<=ws.rowCount;r++){
@@ -1251,7 +1262,7 @@ function parseSheet(ws,nameMap){
     const w={unit:String(g("unit")||"").replace(/\s+/g,"").toUpperCase()||fromName||"",empNo,name:nm?String(nm):null,group:g("group")?String(g("group")):null,opt:g("opt")?String(g("opt")):null,style:g("style")?String(g("style")):null,scp:g("scp")!=null?String(g("scp")):null,sup:g("sup")?String(g("sup")):null,trainer:g("trainer")?String(g("trainer")):null};
     if(/^total$/i.test(w.unit)||/^sum$/i.test(w.unit))continue;if(!w.unit){probs.push(PRB("warn",sheet,r,"Thiếu Unit — dòng này bị bỏ qua","Điền Unit (dạng 2U01) cho công nhân "+(w.name||empNo),empNo));continue}
     if(!UNIT_RE.test(w.unit)){invalid++;probs.push(PRB("warn",sheet,r,"Unit không đúng dạng — dòng này bị bỏ qua","Sửa thành dạng 2U01 (chữ số, chữ U, hai chữ số).",w.unit));continue}
-    w.moved=!!((cols.name&&isGrey(row.getCell(cols.name)))||isGrey(row.getCell(cols.empNo)));if(cols.name&&!w.name)probs.push(PRB("warn",sheet,r,"Thiếu tên công nhân (dùng mã NV làm tên)","Điền ô Emp.Name",empNo));if(cols.group&&!w.group)probs.push(PRB("warn",sheet,r,"Thiếu chuyền","Điền ô Emp. Group",empNo));workers.push(w);
+    w.moved=!!((cols.name&&isGrey(row.getCell(cols.name)))||isGrey(row.getCell(cols.empNo)));if(cols.name&&!w.name)probs.push(PRB("warn",sheet,r,"Thiếu tên công nhân (dùng mã NV làm tên)","Điền ô Emp.Name",empNo));if(cols.group&&!w.group)probs.push(PRB("warn",sheet,r,"Thiếu chuyền","Điền ô Emp. Group",empNo));workers.push(w);if(NAMES.length)["sup","trainer"].forEach(k=>{const v=w[k];if(v&&!NAMES.includes(v)&&!seenN.has(k+v)){seenN.add(k+v);probs.push(PRB("warn",sheet,r,(k==="sup"?"Sup":"Trainer")+" \""+v+"\" không khớp tên tài khoản nào","Chọn đúng tên tài khoản (hoặc đổi tên tài khoản trong Người dùng). Vẫn tải được nhưng tên sẽ không đồng bộ.",v))}});
     blocks.forEach(b=>{
       const rec={date:b.d,unit:w.unit,empNo};let any=false;
       let tt=cv(row.getCell(b.tt));if(typeof tt==="string"){const m=tt.match(/^\s*(?:[^:\d|\/]*:\s*)?(\d+(?:[.,]\d+)?|–|-)\s*[|\/]\s*(?:[^:\d|\/]*:\s*)?(\d+(?:[.,]\d+)?|–|-)\s*$/);if(m){const f=x=>/^\d/.test(x)?parseFloat(x.replace(",",".")):null;rec.tt=f(m[1]);rec.tt2=f(m[2]);if(rec.tt!=null||rec.tt2!=null)any=true;tt=null}}
