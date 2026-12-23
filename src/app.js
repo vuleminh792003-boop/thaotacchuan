@@ -336,28 +336,33 @@ async function makeTpl(kind){
     [[1,"Thúy","Trainer","2IE2","100001","2U01",""],[2,"Thư","Trainer","2IE2","100002","2U02",""],[3,"Thu","Trainer","2IE3","100003","2U03","203S01 -> 203S05"],[4,"Lan","Sup","2IE2","100004","2U01","201S05, 201S17+18"]].forEach(r=>ws.addRow(r).eachCell(cell));
     [6,18,14,14,14,18,52].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.getRow(1).height=34;ws.views=[{state:"frozen",ySplit:1}];
     guide(["Hướng dẫn: Template danh sách user (trainer)","Bước 1. Xóa các dòng ví dụ (giữ nguyên hàng tiêu đề).","Bước 2. Mỗi người một dòng. Điền Tên, Vị trí (Trainer, Sup…), Bộ phận (ví dụ 2IE2). App ghép thành tên tài khoản dạng: Tên - Vị trí - Bộ phận (ví dụ Thúy - Trainer - 2IE2).","Bước 3. Điền MSNV (chỉ chữ và số, không dấu, không cách, chính là tên đăng nhập) và Xưởng phụ trách, ví dụ 2U01.","Bước 4. Điền Chuyền phụ trách. Để TRỐNG nếu phụ trách cả xưởng. Nhiều chuyền: ngăn cách bằng dấu phẩy, ví dụ 201S05, 201S17+18. Dải chuyền: 203S01 -> 203S05.","Bước 5. Lưu file, vào Admin → Người dùng & phân quyền → ⬆ Tải danh sách trainer.","Lưu ý: mật khẩu mặc định là 123456. Chỉ điền Tên, Vị trí, Bộ phận và MSNV cũng được, phạm vi tick sau trong app."]);
-  }else{
-    const withData=kind==="data";
-    fname=withData?"Template cập nhật eff.xlsx":"Template cập nhật danh sách công nhân.xlsx";
+  }else if(kind==="data"){
+    fname="Template cập nhật eff.xlsx";
     const ws=wb.addWorksheet("2U01");
-    ws.getCell("A1").value=withData?"TEMPLATE CẬP NHẬT DỮ LIỆU — xóa các dòng ví dụ rồi nhập dữ liệu thật":"TEMPLATE CẬP NHẬT DANH SÁCH CÔNG NHÂN — xóa các dòng ví dụ rồi nhập danh sách thật";ws.getCell("A1").font={bold:true,name:"Arial",size:12};
+    ws.getCell("A1").value="TEMPLATE CẬP NHẬT EFF — xóa các dòng ví dụ rồi nhập eff thật";ws.getCell("A1").font={bold:true,name:"Arial",size:12};
+    ws.getCell("A2").value="Mỗi xưởng một sheet, tên sheet là mã xưởng (2U01, 2U02…). Xem sheet \"Hướng dẫn\".";ws.getCell("A2").font={italic:true,name:"Arial"};
+    ["Unit","Emp. No.","Emp.Name","Emp. Group"].forEach((h,i)=>{hdr(ws.getCell(4,i+1));ws.getCell(4,i+1).value=h;hdr(ws.getCell(5,i+1))});
+    hdr(ws.getCell(4,5));ws.getCell(4,5).value=todayStr().split("-").reverse().join("/");ws.getCell(5,5).value="%Eff";hdr(ws.getCell(5,5));
+    [["2U01","100001","NGUYỄN VĂN A","201S05",0.85],["2U01","100002","TRẦN THỊ B","201S05",0.9],["2U01","100003","LÊ THỊ C","201S17+18",0.78]].forEach((r,i)=>{const row=ws.getRow(6+i);r.forEach((v,k)=>{row.getCell(k+1).value=v});row.getCell(5).numFmt="0%";for(let c=1;c<=5;c++)cell(row.getCell(c))});
+    [8,12,28,16,12].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.views=[{state:"frozen",xSplit:3,ySplit:5}];
+    guide(["Hướng dẫn: Template cập nhật eff (Tải file lên)","Bước 1. Xóa 3 dòng ví dụ ở bên dưới.","Bước 2. Mỗi công nhân một dòng: Unit (ví dụ 2U01), Emp. No. (mã NV, chỉ chữ và số), Emp.Name, Emp. Group (chuyền).","Bước 3. Nhập %Eff của từng ngày vào cột %Eff (ví dụ 85% hoặc 0.85). Ngày ghi ở ô ngay phía trên chữ %Eff, dạng dd/mm/yyyy.","Bước 4. Thêm ngày: sao chép cột %Eff sang bên phải rồi đổi ngày.","Bước 5. Công nhân nghỉ hoặc chuyển đi: tô xám ô tên.","Bước 6. Lưu file, vào Admin → ⬆ Tải file lên (cập nhật eff).","Lưu ý: file chỉ cần eff. Công nhân mới, đổi chuyền hoặc đổi tên trong file cũng được app tự cập nhật."]);
+  }else{
+    fname="Template cập nhật danh sách công nhân.xlsx";
+    const ws=wb.addWorksheet("2U01");
+    ws.getCell("A1").value="TEMPLATE CẬP NHẬT DANH SÁCH CÔNG NHÂN — xóa các dòng ví dụ rồi nhập danh sách thật";ws.getCell("A1").font={bold:true,name:"Arial",size:12};
     ws.getCell("A2").value="Mỗi xưởng một sheet, tên sheet là mã xưởng (2U01, 2U02…). Xem sheet \"Hướng dẫn\".";ws.getCell("A2").font={italic:true,name:"Arial"};
     const H=["Unit","Emp. No.","Emp.Name","Emp. Group","Opt","Style","SCP"];
     H.forEach((h,i)=>{hdr(ws.getCell(4,i+1));ws.getCell(4,i+1).value=h;hdr(ws.getCell(5,i+1))});
     ws.mergeCells(4,8,4,9);hdr(ws.getCell(4,8));ws.getCell(4,8).value="Người training";hdr(ws.getCell(4,9));
     ws.getCell(5,8).value="Sup";ws.getCell(5,9).value="Trainer";hdr(ws.getCell(5,8));hdr(ws.getCell(5,9));
-    const d=todayStr().split("-").reverse().join("/");
-    if(withData){ws.mergeCells(4,10,4,14);hdr(ws.getCell(4,10));ws.getCell(4,10).value=d;["TT","Chất lượng","%Eff","Kết quả","Chú thích"].forEach((h,i)=>{ws.getCell(5,10+i).value=h;hdr(ws.getCell(5,10+i))});for(let c=11;c<=14;c++)hdr(ws.getCell(4,c))}
     if(isAdm&&!NAMES.length)await loadNames();
     const S=[["2U01","100001","NGUYỄN VĂN A","201S05","Chắp sườn","ST-001","S","Nga","Thúy"],["2U01","100002","TRẦN THỊ B","201S05","Tra tay","ST-001","M","Nga","Thúy"],["2U01","100003","LÊ THỊ C","201S17+18","Tra tay","ST-002","N","Hằng","Thúy"]];
     if(NAMES.length){S.forEach(r=>{r[7]=NAMES[0];r[8]=NAMES[NAMES.length>1?1:0]});const ds=wb.addWorksheet("DS");NAMES.forEach((n,i)=>{ds.getCell(i+1,1).value=n});ds.state="hidden";
       for(let r=6;r<=1500;r++)for(const c of [8,9])ws.getCell(r,c).dataValidation={type:"list",allowBlank:true,formulae:["DS!$A$1:$A$"+NAMES.length],showErrorMessage:true,errorStyle:"stop",errorTitle:"Chọn trong danh sách",error:"Chọn tên có sẵn trong danh sách (tên tài khoản)."}}
-    S.forEach((r,i)=>{const row=ws.getRow(6+i);r.forEach((v,k)=>{row.getCell(k+1).value=v});if(withData){row.getCell(10).value=2;row.getCell(11).value=4;row.getCell(12).value=0.85;row.getCell(12).numFmt="0%";row.getCell(13).value="V"}
-      for(let c=1;c<=(withData?14:9);c++)cell(row.getCell(c))});
-    [8,12,26,14,14,10,8,12,12,12,12,12,10,24].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.views=[{state:"frozen",xSplit:3,ySplit:5}];
-    guide(withData?["Hướng dẫn: Template cập nhật eff (Tải file lên)","Bước 1. Xóa 3 dòng ví dụ ở bên dưới.","Bước 2. Mỗi công nhân một dòng: Unit (ví dụ 2U01), Emp. No. (mã NV, chỉ chữ và số), Emp.Name, Emp. Group (chuyền). Sup, Trainer: chọn tên trong danh sách xổ xuống.","Bước 3. Điền dữ liệu từng ngày vào khối 5 cột: TT, Chất lượng (0-5), %Eff (ví dụ 85% hoặc 0.85), Kết quả (V hoặc X), Chú thích. Ngày ghi ở ô trên cùng của khối, dạng dd/mm/yyyy.","Bước 4. Thêm ngày: sao chép khối 5 cột sang bên phải rồi đổi ngày.","Bước 5. Công nhân nghỉ hoặc chuyển đi: tô xám ô tên.","Bước 6. Lưu file, vào Admin → ⬆ Tải file lên (cập nhật eff).","Lưu ý: file này chủ yếu để cập nhật eff theo ngày. Nếu có thay đổi nhỏ về chuyền, tên hoặc công nhân mới, app cũng tự cập nhật theo file. Cập nhật cả danh sách xưởng thì dùng Cập nhật danh sách công nhân."]:["Hướng dẫn: Template cập nhật danh sách công nhân","Bước 1. Xóa 3 dòng ví dụ ở bên dưới.","Bước 2. Mỗi công nhân một dòng: Unit (ví dụ 2U01), Emp. No. (mã NV, chỉ chữ và số, không trùng), Emp.Name, Emp. Group (chuyền, ghi đúng như đang dùng, ví dụ 201S17+18).","Bước 3. Cột Sup và Trainer: bấm vào ô, chọn tên trong danh sách xổ xuống (tên tài khoản).","Bước 4. Lưu file, vào Admin → ⬆ Cập nhật danh sách công nhân.","Lưu ý: file chỉ thêm công nhân mới và sửa thông tin, không xóa hay ngừng theo dõi ai. Muốn ngừng theo dõi: Admin → Sửa đổi danh sách theo dõi."]);
-  }
-  const buf=await wb.xlsx.writeBuffer();
+    S.forEach((r,i)=>{const row=ws.getRow(6+i);r.forEach((v,k)=>{row.getCell(k+1).value=v});for(let c=1;c<=9;c++)cell(row.getCell(c))});
+    [8,12,26,14,14,10,8,12,12].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.views=[{state:"frozen",xSplit:3,ySplit:5}];
+    guide(["Hướng dẫn: Template cập nhật danh sách công nhân","Bước 1. Xóa 3 dòng ví dụ ở bên dưới.","Bước 2. Mỗi công nhân một dòng: Unit (ví dụ 2U01), Emp. No. (mã NV, chỉ chữ và số, không trùng), Emp.Name, Emp. Group (chuyền, ghi đúng như đang dùng, ví dụ 201S17+18).","Bước 3. Cột Sup và Trainer: bấm vào ô, chọn tên trong danh sách xổ xuống (tên tài khoản).","Bước 4. Lưu file, vào Admin → ⬆ Cập nhật danh sách công nhân.","Lưu ý: file chỉ thêm công nhân mới và sửa thông tin, không xóa hay ngừng theo dõi ai. Muốn ngừng theo dõi: Admin → Sửa đổi danh sách theo dõi."]);
+  }  const buf=await wb.xlsx.writeBuffer();
   await downloads.save({filename:fname,data:new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})});
   toast("Đã tải "+fname,2500);
 }
@@ -1261,6 +1266,10 @@ function parseSheet(ws,nameMap){
     if(!d)continue;const b={d,tt:c};
     for(let k=c;k<c+5;k++){const sh=norm(cv(sub.getCell(k)));if(k>c&&(sh==="tt"||sh==="số điểm dừng"))break;if(sh==="chất lượng")b.cl=k;else if(sh==="%eff")b.eff=k;else if(sh==="kết quả")b.kq=k;else if(sh==="chú thích"||sh==="ghi chú")b.note=k}
     blocks.push(b)}
+  // cột %Eff đứng riêng (không có TT/Chất lượng…): mỗi cột là một ngày, ngày ghi ở hàng tiêu đề phía trên
+  for(let c=1;c<=maxC;c++){if(norm(cv(sub.getCell(c)))!=="%eff"||blocks.some(b=>b.eff===c))continue;
+    let d=isoD(cv(hdr.getCell(c)));if(!d)for(let k=c-1;k>=1&&!d;k--)d=isoD(cv(hdr.getCell(k)));
+    if(d)blocks.push({d,eff:c})}
   const sn=String(ws.name).replace(/\s+/g,"").toUpperCase(),fromName=UNIT_RE.test(sn)?sn:null,workers=[],records=[],probs=[],sheet=String(ws.name),seenN=new Set();let invalid=0;
   if(!cols.unit&&!fromName)probs.push(PRB("error",sheet,hr,"Không có cột \"Unit\" và tên sheet cũng không phải mã xưởng (như 2U01)","Thêm cột Unit (ghi 2U01, 2U02…) ở hàng tiêu đề, hoặc đổi tên sheet thành mã xưởng."));
   if(!cols.name)probs.push(PRB("warn",sheet,hr,"Không có cột \"Emp.Name\" — tên công nhân sẽ dùng mã nhân viên","Thêm cột Emp.Name."));if(!cols.group)probs.push(PRB("warn",sheet,hr,"Không có cột \"Emp. Group\" — công nhân sẽ không có chuyền","Thêm cột Emp. Group (tên chuyền)."));
@@ -1275,7 +1284,7 @@ function parseSheet(ws,nameMap){
     w.moved=!!((cols.name&&isGrey(row.getCell(cols.name)))||isGrey(row.getCell(cols.empNo)));if(cols.name&&!w.name)probs.push(PRB("warn",sheet,r,"Thiếu tên công nhân (dùng mã NV làm tên)","Điền ô Emp.Name",empNo));if(cols.group&&!w.group)probs.push(PRB("warn",sheet,r,"Thiếu chuyền","Điền ô Emp. Group",empNo));workers.push(w);if(NAMES.length)["sup","trainer"].forEach(k=>{const v=w[k];if(v&&!NAMES.includes(v)&&!seenN.has(k+v)){seenN.add(k+v);probs.push(PRB("warn",sheet,r,(k==="sup"?"Sup":"Trainer")+" \""+v+"\" không khớp tên tài khoản nào","Chọn đúng tên tài khoản (hoặc đổi tên tài khoản trong Người dùng). Vẫn tải được nhưng tên sẽ không đồng bộ.",v))}});
     blocks.forEach(b=>{
       const rec={date:b.d,unit:w.unit,empNo};let any=false;
-      let tt=cv(row.getCell(b.tt));if(typeof tt==="string"){const m=tt.match(/^\s*(?:[^:\d|\/]*:\s*)?(\d+(?:[.,]\d+)?|–|-)\s*[|\/]\s*(?:[^:\d|\/]*:\s*)?(\d+(?:[.,]\d+)?|–|-)\s*$/);if(m){const f=x=>/^\d/.test(x)?parseFloat(x.replace(",",".")):null;rec.tt=f(m[1]);rec.tt2=f(m[2]);if(rec.tt!=null||rec.tt2!=null)any=true;tt=null}}
+      let tt=b.tt?cv(row.getCell(b.tt)):null;if(typeof tt==="string"){const m=tt.match(/^\s*(?:[^:\d|\/]*:\s*)?(\d+(?:[.,]\d+)?|–|-)\s*[|\/]\s*(?:[^:\d|\/]*:\s*)?(\d+(?:[.,]\d+)?|–|-)\s*$/);if(m){const f=x=>/^\d/.test(x)?parseFloat(x.replace(",",".")):null;rec.tt=f(m[1]);rec.tt2=f(m[2]);if(rec.tt!=null||rec.tt2!=null)any=true;tt=null}}
       if(tt!=null){rec.tt=typeof tt==="string"&&!isNaN(parseFloat(tt.replace(",",".")))?parseFloat(tt.replace(",",".")):tt;if(rec.tt==="V"||rec.tt==="v")rec.tt=null;if(rec.tt!=null)any=true}
       if(b.cl){const cl=cv(row.getCell(b.cl));if(cl!=null){const m=String(cl).match(/^(\d+(?:[.,]\d+)?)\s*\/\s*\d+/),n=m?parseFloat(m[1].replace(",",".")):(typeof cl==="number"?cl:NaN);if(!isNaN(n)){rec.cl=Math.min(5,Math.max(0,Math.round(n)));any=true}}}
       if(b.eff&&!w.moved&&isGrey(row.getCell(b.eff))&&cv(row.getCell(b.eff))==null&&!rec.note){rec.note="Vắng";any=true}
