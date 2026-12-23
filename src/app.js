@@ -621,7 +621,7 @@ function drawer(){
   <h3 style="margin:14px 0 4px;font-size:14px" id="frm">✎ Sửa thông tin công nhân</h3>
   <div class="f">${fld("empNo","Mã NV")}${fld("name","Họ tên")}
   <div><label>Unit</label><input data-f2="unit" list="unitdl" value="${esc(w.unit||"")}" placeholder="2U01" style="width:100%"><datalist id="unitdl">${UNITS.map(u=>`<option value="${u}">`).join("")}</datalist></div>
-  ${fld("group","Chuyền")}${fld("opt","Công đoạn")}${fld("style","Style")}${fld("scp","SCP")}${nameSel("sup","Sup")}${nameSel("trainer","Trainer")}</div>
+  ${fld("group","Chuyền")}${fld("opt","Công đoạn")}${fld("style","Style")}${fld("scp","SCP")}${nameSel("sup","Sup")}<div><label>Trainer <small style="color:var(--mute)">(theo phân công)</small></label><input data-f2="trainer" value="${esc(w.trainer??"")}" readonly placeholder="chưa phân công" style="background:var(--bg);color:var(--mute)"></div></div>
   <div style="margin:0 0 12px"><label style="font-size:12px;color:var(--mute);display:block">Ghi chú chung về CN (không theo ngày)</label><textarea class="gnote" data-f2="note" rows="3" style="width:100%;font:inherit;border:1px solid var(--line);background:var(--card);color:inherit;border-radius:8px;padding:8px">${esc(w.note||"")}</textarea></div>
   <div class="row"><button class="pri" id="sv">Lưu thông tin</button>${nw||!isSuper?"":'<button id="del" style="color:var(--bad)">Xóa CN</button>'}</div>`;
   $("#dr").classList.add("show");
@@ -1357,8 +1357,9 @@ async function applyImport(){
   if(!isAdm){toast("Chỉ quản trị mới tải file lên");return}
   const P=impData.P,btn=$("#impOk");if(!P.wops.length&&!P.rops.length){$("#imd").classList.remove("show");toast("Không có gì để cập nhật trong phạm vi của bạn");return}btn.disabled=true;let n=0;const tot=P.wops.length+P.rops.length;
   try{
-    for(const[id,o]of P.wops){await db.collection("workers").doc(id).set(o);workers[id]={id,...o};btn.textContent="Đang lưu "+(++n)+"/"+tot}
+    for(const[id,o]of P.wops){await db.collection("workers").doc(id).set(o);workers[id]={id,...o};allW[id]={id,...o};btn.textContent="Đang lưu "+(++n)+"/"+tot}
     for(const[id,o]of P.rops){await db.collection("records").doc(id).set(o);records[id]={id,...o};btn.textContent="Đang lưu "+(++n)+"/"+tot}
+    if(P.wops.length)await syncTrainers(null,null,new Set(P.wops.map(x=>x[1].unit)));
     impData=null;render();
     const li=(arr,f)=>arr.slice(0,80).map(f).join("<br>")+(arr.length>80?"<br>… và "+(arr.length-80)+" mục khác":"");
     $("#imb").innerHTML=`<h3>✅ Đã cập nhật xong</h3>
@@ -1419,6 +1420,7 @@ $("#imd").addEventListener("change",e=>{const t=e.target;if(t.id==="wleff"&&wlDa
 $("#imd").addEventListener("click",async e=>{if(e.target.id!=="wlok"||!wlData)return;
   const P=wlData.P,btn=e.target;btn.disabled=true;let n=0;
   try{for(const[id,o]of P.ops){await db.collection("workers").doc(id).set(o);allW[id]={id,...o};btn.textContent="Đang lưu "+(++n)+"/"+P.ops.length}
+    await syncTrainers(null,null,new Set(P.ops.map(x=>x[1].unit)));
     applyScope();render();wlData=null;
     $("#imb").innerHTML=`<h3>✅ Đã cập nhật danh sách công nhân</h3><div class="sh">Mới: <b>${P.newW.length}</b> · Thay đổi: <b>${P.updW.length}</b> · Không đổi: ${P.same}</div><div class="row" style="margin-top:10px"><button class="pri" id="impNo">Đóng</button></div>`}
   catch(er){btn.disabled=false;btn.textContent="Lỗi: "+er.message+" — thử lại"}});
@@ -1545,7 +1547,7 @@ async function asgUI(){
   ${wide.length?`<div class="ls">Phụ trách cả nhà máy: ${wide.map(p=>esc(nm(p)||p.username)).join(", ")}</div>`:""}
   <table style="width:100%;table-layout:fixed;border-collapse:collapse;margin-top:6px"><thead><tr><th style="text-align:left;padding:6px;width:34%">Xưởng</th><th style="text-align:left;padding:6px">Trainer</th></tr></thead><tbody>${body}</tbody></table>`:'<div class="ls">Chưa có xưởng nào có công nhân.</div>'}
   <div class="ls" id="asgmsg" style="min-height:18px;margin-top:8px"></div>
-  <div class="row" style="margin-top:4px;position:sticky;bottom:0"><button class="pri" id="asgsv" ${dirty?"":"disabled"}>💾 Lưu</button><button id="asgno">Đóng</button></div>`;
+  <div class="row" style="margin-top:4px;position:sticky;bottom:0"><button class="pri" id="asgsv" ${dirty?"":"disabled"}>💾 Lưu</button><button id="asgsync" title="Ghi tên trainer vào thông tin công nhân theo phân công hiện tại">🔄 Đồng bộ Trainer</button><button id="asgno">Đóng</button></div>`;
   box.scrollTop=st0;$("#imd").classList.add("show");
   $("#imb").oninput=null;
   $("#imb").onchange=e=>{const t=e.target;
@@ -1555,6 +1557,9 @@ async function asgUI(){
     if(T.id==="asgno"||T.id==="impNo"){aS=null;$("#imd").classList.remove("show");return}
     const rm=T.closest("[data-asgrm]");if(rm){sel.delete(rm.dataset.asgrm);asgUI();return}
     const xx=T.closest("[data-asgx]");if(xx){const u=xx.dataset.asgx;aS.open.has(u)?aS.open.delete(u):aS.open.add(u);asgUI();return}
+    if(T.id==="asgsync"){const m=$("#asgmsg");T.disabled=true;if(m){m.style.color="";m.textContent="Đang cập nhật…"}
+      try{const n=await syncTrainers(null,null,null,x=>{if(m)m.textContent="Đang cập nhật Trainer cho công nhân "+x});if(m){m.style.color="var(--ok)";m.textContent="✓ Đã cập nhật Trainer cho "+n+" công nhân"}}
+      catch(er){if(m){m.style.color="var(--bad)";m.textContent="Lỗi: "+(er.message||er)}}T.disabled=false;return}
     if(T.id!=="asgsv")return;
     const msg=(x,c)=>{const m=$("#asgmsg");if(m){m.textContent=x;m.style.color=c||""}};
     T.disabled=true;T.textContent="Đang lưu…";msg("Đang lưu…");
@@ -1562,9 +1567,25 @@ async function asgUI(){
       del.forEach(x=>{const[id,un,g]=x.split("|");S.filter(s=>s.user_id===id&&s.unit===un&&(s.group_name||"")===g).forEach(s=>ids.push(s.id))});
       if(ids.length){const{error}=await sb.from("user_scopes").delete().in("id",ids);if(error)throw error}
       for(const x of add){const[id,un,g]=x.split("|");const{error}=await sb.from("user_scopes").insert({user_id:id,unit:un,group_name:g||null});if(error&&!/duplicate|unique/i.test(error.message))throw error}
-      toast("Đã lưu phân công",2500);aS.data=null;aS.base=null;await asgUI();msg("✓ Đã lưu phân công","var(--ok)")}
+      msg("Đang cập nhật Trainer cho công nhân…");const nT=await syncTrainers(null,null,new Set([...del,...add].map(x=>x.split("|")[1])),x=>msg("Đang cập nhật Trainer cho công nhân "+x));
+      toast("Đã lưu phân công",2500);aS.data=null;aS.base=null;await asgUI();msg("✓ Đã lưu phân công"+(nT?" · cập nhật Trainer cho "+nT+" công nhân":""),"var(--ok)")}
     catch(er){T.disabled=false;T.textContent="💾 Lưu";console.error(er);msg("Lỗi: "+(/row-level|policy|permission/i.test(er.message||"")?"tài khoản của bạn không có quyền ghi phân công ("+er.message+")":(er.message||er)),"var(--bad)")}};
-}$("#report").onclick=()=>report().catch(e=>toast("Lỗi: "+e.message));
+}// Đồng bộ cột Trainer của công nhân theo phân công (tài khoản được giao xưởng / chuyền nào thì là Trainer của công nhân ở đó)
+async function syncTrainers(P,S,units,prog){
+  if(!isAdm)return 0;
+  if(!P||!S){const[a,b]=await Promise.all([sb.from("profiles").select("user_id,username,display_name,role,active"),sb.from("user_scopes").select("user_id,unit,group_name")]);if(a.error||b.error)return 0;P=a.data;S=b.data||[]}
+  const nmOf={};P.filter(p=>p.role!=="admin"&&p.active).forEach(p=>{nmOf[p.user_id]=p.display_name&&p.display_name!==p.username?p.display_name:p.username});
+  const byU={};S.forEach(s=>{if(s.unit&&nmOf[s.user_id])(byU[s.unit]=byU[s.unit]||[]).push(s)});
+  const todo=[];
+  Object.values(allW).forEach(w=>{if(units&&!units.has(w.unit))return;if(!isSuper&&!canW(w))return;
+    const L=(byU[w.unit]||[]).filter(s=>!s.group_name||s.group_name===w.group);if(!L.length)return; // chưa có phân công: giữ nguyên
+    const v=[...new Set(L.map(s=>nmOf[s.user_id]))].sort((x,y)=>x.localeCompare(y,"vi")).join(", ");
+    if((w.trainer||"")!==v)todo.push([w,v])});
+  for(let i=0;i<todo.length;i+=15){
+    await Promise.all(todo.slice(i,i+15).map(async([w,v])=>{const o={...w};delete o.id;o.trainer=v;await db.collection("workers").doc(w.id).set(o);allW[w.id]={id:w.id,...o}}));
+    if(prog)prog(Math.min(i+15,todo.length)+"/"+todo.length)}
+  if(todo.length){applyScope();render()}
+  return todo.length}$("#report").onclick=()=>report().catch(e=>toast("Lỗi: "+e.message));
 $("#effrep").onclick=()=>reportEff().catch(e=>toast("Lỗi: "+e.message));
 render();init();loadPlan();
 // Nút Đóng đỏ luôn nằm trên đầu mọi bảng (thay cho nút Đóng ở cuối)
