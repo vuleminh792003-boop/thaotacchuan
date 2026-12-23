@@ -1533,7 +1533,7 @@ async function asgUI(){
     const asg=A.filter(p=>sel.has(k(p.user_id,u,g))),ih=A.filter(p=>!sel.has(k(p.user_id,u,g))&&inh(p.user_id,u,g)),free=cand.filter(p=>!sel.has(k(p.user_id,u,g))&&!inh(p.user_id,u,g));
     const chip=p=>`<span class="badge" style="background:var(--bg);border:1px solid var(--line);margin:2px 4px 2px 0">${esc(nm(p)||p.username)} <b data-asgrm="${esc(k(p.user_id,u,g))}" style="cursor:pointer;color:var(--bad)"> ✕</b></span>`;
     const chipI=p=>`<span class="badge" style="background:var(--bg);border:1px dashed var(--line);color:var(--mute);margin:2px 4px 2px 0">${esc(nm(p)||p.username)} · theo ${inh(p.user_id,u,g)}</span>`;
-    return `${asg.map(chip).join("")}${ih.map(chipI).join("")}<select data-asgadd="${esc(u+"|"+g)}" style="width:100%;margin-top:2px"><option value="">${asg.length||ih.length?"＋ Thêm…":"Chọn trainer…"}</option>${free.map(p=>`<option value="${esc(p.user_id)}">${esc(lab(p))}</option>`).join("")}</select>`};
+    return `${asg.map(chip).join("")}${ih.map(chipI).join("")}<select data-asgadd="${esc(u+"|"+g)}" style="width:100%;max-width:100%;box-sizing:border-box;margin-top:2px"><option value="">${asg.length||ih.length?"＋ Thêm…":"Chọn trainer…"}</option>${free.map(p=>`<option value="${esc(p.user_id)}">${esc(lab(p))}</option>`).join("")}</select>`};
   const td="border-top:1px solid var(--line);padding:8px 6px;vertical-align:top";
   const body=units.map(u=>{
     const gs=[...new Set(act.filter(w=>w.unit===u).map(w=>w.group).filter(Boolean))].sort((x,y)=>x.localeCompare(y,"vi",{numeric:true})).filter(g=>ME.covers({unit:u,group:g})),op=aS.open.has(u),canU=ME.covers({unit:u});
@@ -1543,8 +1543,9 @@ async function asgUI(){
   $("#imb").innerHTML=`<h3>📌 Phân công trainer theo xưởng</h3>
   ${facs.length?`<div class="row" style="margin:6px 0"><span class="ls" style="margin:0">Nhà máy:</span><select id="asgf" style="flex:1">${facs.map(x=>`<option value="${esc(x)}" ${x===f?"selected":""}>${esc(x.toUpperCase())}</option>`).join("")}</select></div>
   ${wide.length?`<div class="ls">Phụ trách cả nhà máy: ${wide.map(p=>esc(nm(p)||p.username)).join(", ")}</div>`:""}
-  <table style="width:100%;border-collapse:collapse;margin-top:6px"><thead><tr><th style="text-align:left;padding:6px">Xưởng</th><th style="text-align:left;padding:6px">Trainer</th></tr></thead><tbody>${body}</tbody></table>`:'<div class="ls">Chưa có xưởng nào có công nhân.</div>'}
-  <div class="row" style="margin-top:10px;position:sticky;bottom:0"><button class="pri" id="asgsv" ${dirty?"":"disabled"}>💾 Lưu</button><button id="asgno">Đóng</button></div>`;
+  <table style="width:100%;table-layout:fixed;border-collapse:collapse;margin-top:6px"><thead><tr><th style="text-align:left;padding:6px;width:34%">Xưởng</th><th style="text-align:left;padding:6px">Trainer</th></tr></thead><tbody>${body}</tbody></table>`:'<div class="ls">Chưa có xưởng nào có công nhân.</div>'}
+  <div class="ls" id="asgmsg" style="min-height:18px;margin-top:8px"></div>
+  <div class="row" style="margin-top:4px;position:sticky;bottom:0"><button class="pri" id="asgsv" ${dirty?"":"disabled"}>💾 Lưu</button><button id="asgno">Đóng</button></div>`;
   box.scrollTop=st0;$("#imd").classList.add("show");
   $("#imb").oninput=null;
   $("#imb").onchange=e=>{const t=e.target;
@@ -1555,13 +1556,14 @@ async function asgUI(){
     const rm=T.closest("[data-asgrm]");if(rm){sel.delete(rm.dataset.asgrm);asgUI();return}
     const xx=T.closest("[data-asgx]");if(xx){const u=xx.dataset.asgx;aS.open.has(u)?aS.open.delete(u):aS.open.add(u);asgUI();return}
     if(T.id!=="asgsv")return;
-    T.disabled=true;T.textContent="Đang lưu…";
+    const msg=(x,c)=>{const m=$("#asgmsg");if(m){m.textContent=x;m.style.color=c||""}};
+    T.disabled=true;T.textContent="Đang lưu…";msg("Đang lưu…");
     try{const del=[...aS.base].filter(x=>!sel.has(x)),add=[...sel].filter(x=>!aS.base.has(x)),ids=[];
       del.forEach(x=>{const[id,un,g]=x.split("|");S.filter(s=>s.user_id===id&&s.unit===un&&(s.group_name||"")===g).forEach(s=>ids.push(s.id))});
       if(ids.length){const{error}=await sb.from("user_scopes").delete().in("id",ids);if(error)throw error}
       for(const x of add){const[id,un,g]=x.split("|");const{error}=await sb.from("user_scopes").insert({user_id:id,unit:un,group_name:g||null});if(error&&!/duplicate|unique/i.test(error.message))throw error}
-      toast("Đã lưu phân công",2500);aS.data=null;aS.base=null;asgUI()}
-    catch(er){T.disabled=false;T.textContent="💾 Lưu";toast("Lỗi: "+(er.message||er),4000)}};
+      toast("Đã lưu phân công",2500);aS.data=null;aS.base=null;await asgUI();msg("✓ Đã lưu phân công","var(--ok)")}
+    catch(er){T.disabled=false;T.textContent="💾 Lưu";console.error(er);msg("Lỗi: "+(/row-level|policy|permission/i.test(er.message||"")?"tài khoản của bạn không có quyền ghi phân công ("+er.message+")":(er.message||er)),"var(--bad)")}};
 }$("#report").onclick=()=>report().catch(e=>toast("Lỗi: "+e.message));
 $("#effrep").onclick=()=>reportEff().catch(e=>toast("Lỗi: "+e.message));
 render();init();loadPlan();
