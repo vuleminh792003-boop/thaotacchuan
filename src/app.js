@@ -35,6 +35,9 @@ let isAdm=false,isSuper=false,assign={},people={},assignOK=false;
 const can=(u,g)=>ME.can(u,g);
 const canW=w=>!!w&&ME.can(w.unit,w.group);
 const dis=w=>canW(w)?"":"disabled";
+// Tên tài khoản = Tên - Vị trí - Bộ phận (ví dụ: Thúy - Trainer - 2IE2)
+const composeName=(n,v,b)=>[n,v,b].map(x=>String(x||"").trim()).filter(Boolean).join(" - ");
+const splitName=s=>{const q=String(s||"").split(" - ").map(x=>x.trim());return q.length>=3?{n:q[0],v:q[1],b:q.slice(2).join(" - ")}:{n:String(s||""),v:"",b:""}};
 let NAMES=[]; // tên hiển thị của các tài khoản — dùng làm danh sách xổ xuống cho Sup / Trainer
 async function loadNames(P){try{if(!P){if(!isAdm)return;const r=await sb.from("profiles").select("username,display_name");if(r.error)return;P=r.data}
   NAMES=[...new Set(P.filter(p=>p.display_name&&p.display_name.trim()&&p.display_name!==p.username).map(p=>p.display_name.trim()))].sort((a,b)=>a.localeCompare(b,"vi"))}catch(_){}}
@@ -329,10 +332,10 @@ async function makeTpl(kind){
   if(kind==="usr"){
     fname="Template danh sách user.xlsx";
     const ws=wb.addWorksheet("Danh sách trainer");
-    ws.addRow(["STT","Tên trainer","MSNV","Xưởng phụ trách","Chuyền phụ trách (bỏ trống nếu phụ trách nguyên xưởng)"]).eachCell(hdr);
-    [[1,"Thúy","100001","2U01",""],[2,"Thư","100002","2U02",""],[3,"Thu","100003","2U03","203S01 -> 203S05"],[4,"Lan","100004","2U01","201S05, 201S17+18"]].forEach(r=>ws.addRow(r).eachCell(cell));
-    [6,22,14,18,52].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.getRow(1).height=34;ws.views=[{state:"frozen",ySplit:1}];
-    guide(["Hướng dẫn: Template danh sách user (trainer)","Bước 1. Xóa các dòng ví dụ (giữ nguyên hàng tiêu đề).","Bước 2. Mỗi trainer một dòng. Điền Tên trainer và MSNV (chỉ chữ và số, không dấu, không cách). MSNV chính là tên đăng nhập.","Bước 3. Điền Xưởng phụ trách, ví dụ 2U01.","Bước 4. Điền Chuyền phụ trách. Để TRỐNG nếu phụ trách cả xưởng. Nhiều chuyền: ngăn cách bằng dấu phẩy, ví dụ 201S05, 201S17+18. Dải chuyền: 203S01 -> 203S05.","Bước 5. Lưu file, vào Admin → Người dùng & phân quyền → ⬆ Tải danh sách trainer.","Lưu ý: mật khẩu mặc định là 123456. Chỉ điền Tên và MSNV cũng được, phạm vi tick sau trong app."]);
+    ws.addRow(["STT","Tên","Vị trí","Bộ phận","MSNV","Xưởng phụ trách","Chuyền phụ trách (bỏ trống nếu phụ trách nguyên xưởng)"]).eachCell(hdr);
+    [[1,"Thúy","Trainer","2IE2","100001","2U01",""],[2,"Thư","Trainer","2IE2","100002","2U02",""],[3,"Thu","Trainer","2IE3","100003","2U03","203S01 -> 203S05"],[4,"Lan","Sup","2IE2","100004","2U01","201S05, 201S17+18"]].forEach(r=>ws.addRow(r).eachCell(cell));
+    [6,18,14,14,14,18,52].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.getRow(1).height=34;ws.views=[{state:"frozen",ySplit:1}];
+    guide(["Hướng dẫn: Template danh sách user (trainer)","Bước 1. Xóa các dòng ví dụ (giữ nguyên hàng tiêu đề).","Bước 2. Mỗi người một dòng. Điền Tên, Vị trí (Trainer, Sup…), Bộ phận (ví dụ 2IE2). App ghép thành tên tài khoản dạng: Tên - Vị trí - Bộ phận (ví dụ Thúy - Trainer - 2IE2).","Bước 3. Điền MSNV (chỉ chữ và số, không dấu, không cách, chính là tên đăng nhập) và Xưởng phụ trách, ví dụ 2U01.","Bước 4. Điền Chuyền phụ trách. Để TRỐNG nếu phụ trách cả xưởng. Nhiều chuyền: ngăn cách bằng dấu phẩy, ví dụ 201S05, 201S17+18. Dải chuyền: 203S01 -> 203S05.","Bước 5. Lưu file, vào Admin → Người dùng & phân quyền → ⬆ Tải danh sách trainer.","Lưu ý: mật khẩu mặc định là 123456. Chỉ điền Tên, Vị trí, Bộ phận và MSNV cũng được, phạm vi tick sau trong app."]);
   }else{
     const withData=kind==="data";
     fname=withData?"Template cập nhật eff.xlsx":"Template cập nhật danh sách công nhân.xlsx";
@@ -950,7 +953,7 @@ function scopeChecklist(U,uid,selIn){
       [...m[f][u]].sort().map(g=>{const dG=dU||sU.has(u);return `<label>${inp(`data-nsel="G|${u}|${esc(g)}" ${fa} ${ck("G|"+u+"|"+g)}`,ME.covers({unit:u,group:g}))} ${esc(g)}</label>`}).join("")+`</div></details>`}).join("")+`</details>`).join("")||'<div class="ls">Chưa có xưởng/chuyền nào — hãy tải file công nhân trước.</div>';
   const title=uid?"📍 Phạm vi được xem/nhập:":"📍 Phân quyền:";
   return `<details class="scl" ${uid||U.scOpen?"open":""}><summary>${title} <span ${uid?"":'id="nsum"'} class="nsum">${esc(selText(sel))}</span></summary><div class="scbox">${body}</div></details>`;
-}const freshU=()=>({draft:{},data:null,codes:"",name:"",pw:DEFPW,sel:new Set(),open:new Set(),newSel:new Set(),role:"editor",exp:new Set(),scOpen:true,q:"",nos:false,err:""});
+}const freshU=()=>({draft:{},data:null,codes:"",name:"",pos:"",dept:"",pw:DEFPW,sel:new Set(),open:new Set(),newSel:new Set(),role:"editor",exp:new Set(),scOpen:true,q:"",nos:false,err:""});
 let uState=freshU();
 async function usersUI(keep,cached){
   if(!isAdm)return;
@@ -969,7 +972,7 @@ async function usersUI(keep,cached){
   const scSel=id=>new Set(scp(id).map(s=>s.factory?"F|"+s.factory:s.group_name?"G|"+s.unit+"|"+s.group_name:"U|"+s.unit));
   const noScope=p=>p.role!=="admin"&&!scp(p.user_id).length;
   const nNo=P.filter(noScope).length,ids=[...U.sel].filter(id=>P.some(p=>p.user_id===id));
-  const row=p=>{const id=p.user_id,sh=short(p),open=U.open.has(id),me=id===ME.id,nm=p.display_name&&p.display_name!==p.username?p.display_name:"",d=open?(U.draft[id]=U.draft[id]||{name:nm,username:p.username,role:p.role,sel:scSel(id)}):null;
+  const row=p=>{const id=p.user_id,sh=short(p),open=U.open.has(id),me=id===ME.id,nm=p.display_name&&p.display_name!==p.username?p.display_name:"",d=open?(U.draft[id]=U.draft[id]||(()=>{const sp=splitName(nm);return{name:sp.n,pos:sp.v,dept:sp.b,username:p.username,role:p.role,sel:scSel(id)}})()):null;
     return `<div class="ur ${p.active?"":"off"}" data-uid="${id}" data-s="${esc((p.username+" "+nm).toLowerCase())}" data-nos="${noScope(p)?1:0}">
     <div class="urh"><input type="checkbox" data-usel="${id}" ${U.sel.has(id)?"checked":""} ${me?"disabled":""}>
      <div class="urn" data-uopen="${id}"><b>${nm?esc(nm):`<span style="color:var(--mute)">chưa có tên</span>`}</b> <small>${esc(p.username)}</small></div>
@@ -977,12 +980,12 @@ async function usersUI(keep,cached){
      <span class="urs" data-uopen="${id}">${sh?esc(sh):'<b style="color:var(--bad)">chưa giao</b>'}</span>
      ${p.active?"":'<span class="badge" style="background:var(--badbg);color:var(--bad)">Khóa</span>'}
      ${open?`<button type="button" data-uopen="${id}" data-usave="1" class="ed" style="background:var(--pri);color:#fff;border-color:var(--pri)">💾 Lưu</button><button type="button" data-uopen="${id}" class="ed">Đóng</button>`:`<button type="button" data-uopen="${id}" class="ed">✎ Sửa</button>`}</div>
-    ${open?`<div class="urb"><div class="row" style="margin-bottom:6px"><input data-un="${id}" value="${esc(d.name)}" placeholder="Tên" style="flex:1 1 140px" autocomplete="off"><input data-uu="${id}" value="${esc(d.username)}" placeholder="Mã nhân viên" style="flex:1 1 120px" autocapitalize="off" autocomplete="off"></div><div class="row"><select data-ur="${id}">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===d.role?"selected":""}>${v}</option>`).join("")}</select>
+    ${open?`<div class="urb"><div class="row" style="margin-bottom:6px"><input data-un="${id}" value="${esc(d.name)}" placeholder="Tên" style="flex:1 1 110px" autocomplete="off"><input data-up="${id}" value="${esc(d.pos)}" placeholder="Vị trí" style="flex:1 1 100px" autocomplete="off"><input data-ud="${id}" value="${esc(d.dept)}" placeholder="Bộ phận" style="flex:1 1 100px" autocomplete="off"><input data-uu="${id}" value="${esc(d.username)}" placeholder="Mã nhân viên" style="flex:1 1 120px" autocapitalize="off" autocomplete="off"></div><div class="row"><select data-ur="${id}">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===d.role?"selected":""}>${v}</option>`).join("")}</select>
       <button type="button" data-upw="${id}">🔑 Đặt mật khẩu</button>${me?"":`<button type="button" data-uact="${id}" style="${p.active?"color:var(--bad)":""}">${p.active?"Khóa":"Mở khóa"}</button>`}</div>
       ${d.role==="admin"?"":`${scopeChecklist(U,id,d.sel)}`}</div>`:""}</div>`};
   $("#imb").innerHTML=`<h3>👥 Người dùng &amp; phân quyền</h3>
   <div class="sh"><b>Tạo tài khoản</b>
-   <div class="row" style="margin-top:6px"><input id="nname" placeholder="Tên" value="${esc(U.name)}" style="flex:1 1 140px" autocomplete="off"><input id="ncodes" placeholder="Mã nhân viên (nhiều mã: cách nhau bằng dấu phẩy)" value="${esc(U.codes)}" style="flex:1 1 200px" autocapitalize="off" autocomplete="off"><select id="nrole" title="Chức năng">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===U.role?"selected":""}>${v}</option>`).join("")}</select><button class="pri" id="nadd">＋ Tạo tài khoản</button></div>
+   <div class="row" style="margin-top:6px"><input id="nname" placeholder="Tên" value="${esc(U.name)}" style="flex:1 1 110px" autocomplete="off"><input id="npos" placeholder="Vị trí (Trainer…)" value="${esc(U.pos)}" style="flex:1 1 110px" autocomplete="off"><input id="ndept" placeholder="Bộ phận (2IE2…)" value="${esc(U.dept)}" style="flex:1 1 110px" autocomplete="off"><input id="ncodes" placeholder="Mã nhân viên (nhiều mã: cách nhau bằng dấu phẩy)" value="${esc(U.codes)}" style="flex:1 1 200px" autocapitalize="off" autocomplete="off"><select id="nrole" title="Chức năng">${Object.entries(roleOpts()).map(([k,v])=>`<option value="${k}" ${k===U.role?"selected":""}>${v}</option>`).join("")}</select><button class="pri" id="nadd">＋ Tạo tài khoản</button></div>
    ${scopeChecklist(U)}
    <div class="ls" style="margin:4px 0 0"><span id="ncount"></span></div>
    ${U.err?`<div class="ls" style="color:var(--bad);white-space:pre-line">${esc(U.err)}</div>`:""}</div>
@@ -995,14 +998,14 @@ async function usersUI(keep,cached){
   const msg=e=>toast("Lỗi: "+(e.message||e),3500),again=(k,c)=>usersUI(k,c);
   $("#imb").querySelectorAll("[data-sp]").forEach(sp=>scopeCascade(sp));
   const filt=()=>{const q=U.q.trim().toLowerCase();document.querySelectorAll("#ulist .ur").forEach(r=>{r.hidden=!((!q||r.dataset.s.includes(q))&&(!U.nos||r.dataset.nos==="1"))})};filt();
-  const upCount=()=>{const c=parseCodes($("#ncodes").value),ex=new Set(P.map(p=>p.username)),n=c.filter(x=>!ex.has(x)).length;$("#ncount").textContent=c.length?(n+" mã mới"+(c.length-n?" · "+(c.length-n)+" đã tồn tại":"")):"";$("#nadd").textContent=n?"＋ Tạo "+n+" tài khoản":"＋ Tạo tài khoản";const nn=$("#nname");nn.disabled=c.length>1;nn.placeholder=c.length>1?"Tên tự lấy theo công nhân":"Tên"};upCount();
+  const upCount=()=>{const c=parseCodes($("#ncodes").value),ex=new Set(P.map(p=>p.username)),n=c.filter(x=>!ex.has(x)).length;$("#ncount").textContent=c.length?(n+" mã mới"+(c.length-n?" · "+(c.length-n)+" đã tồn tại":"")):"";$("#nadd").textContent=n?"＋ Tạo "+n+" tài khoản":"＋ Tạo tài khoản";["#nname","#npos","#ndept"].forEach(s=>{$(s).disabled=c.length>1});$("#nname").placeholder=c.length>1?"Tên tự lấy theo công nhân":"Tên"};upCount();
   const addScope=async(uid,v)=>{const{error}=await sb.from("user_scopes").insert({user_id:uid,...v});if(error&&!/duplicate|unique/i.test(error.message))throw error};
   const others=()=>ids.filter(id=>id!==ME.id);
   const dt=$("#imb").querySelector("details.scl");if(dt)dt.ontoggle=()=>{U.scOpen=dt.open};
   $("#imb").querySelectorAll("details.scn").forEach(d=>d.ontoggle=()=>{d.open?U.exp.add(d.dataset.ex):U.exp.delete(d.dataset.ex)});
   $("#ncodes").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("#nadd").click()}};
   $("#imb").oninput=e=>{const t=e.target;
-    if(t.dataset.un&&U.draft[t.dataset.un]){U.draft[t.dataset.un].name=t.value}else if(t.dataset.uu&&U.draft[t.dataset.uu]){U.draft[t.dataset.uu].username=t.value}else if(t.id==="nname"){U.name=t.value}else if(t.id==="ncodes"){U.codes=t.value;upCount()}else if(t.id==="usq"){U.q=t.value;filt()}};
+    if(t.dataset.un&&U.draft[t.dataset.un]){U.draft[t.dataset.un].name=t.value}else if(t.dataset.up&&U.draft[t.dataset.up]){U.draft[t.dataset.up].pos=t.value}else if(t.dataset.ud&&U.draft[t.dataset.ud]){U.draft[t.dataset.ud].dept=t.value}else if(t.dataset.uu&&U.draft[t.dataset.uu]){U.draft[t.dataset.uu].username=t.value}else if(t.id==="nname"){U.name=t.value}else if(t.id==="npos"){U.pos=t.value}else if(t.id==="ndept"){U.dept=t.value}else if(t.id==="ncodes"){U.codes=t.value;upCount()}else if(t.id==="usq"){U.q=t.value;filt()}};
   $("#imb").onchange=async e=>{const t=e.target;
     if(t.matches("[data-spf],[data-spu]")){const sp=t.closest("[data-sp]");if(t.matches("[data-spf]"))sp.querySelector("[data-spu]").value="";scopeCascade(sp);return}
     if(t.dataset.nsel){const k=t.dataset.nsel,uid=t.dataset.for;
@@ -1010,7 +1013,7 @@ async function usersUI(keep,cached){
       scToggle(U.newSel,k,t.checked);
       document.querySelectorAll("details.scl input[data-nsel]:not([data-for])").forEach(c=>{c.checked=scEff(U.newSel,c.dataset.nsel)});
       $("#nsum").textContent=selText(U.newSel);return}    if(t.id==="nrole"){U.role=t.value;return}
-    if(t.dataset.un||t.dataset.uu)return;
+    if(t.dataset.un||t.dataset.uu||t.dataset.up||t.dataset.ud)return;
     if(t.dataset.ur){const dd=U.draft[t.dataset.ur];if(dd){dd.role=t.value;again(true,true)}return}
     if(t.dataset.usel){t.checked?U.sel.add(t.dataset.usel):U.sel.delete(t.dataset.usel);again(true,true);return}
     if(t.id==="usall"){document.querySelectorAll("#ulist .ur:not([hidden]) [data-usel]:not(:disabled)").forEach(c=>{t.checked?U.sel.add(c.dataset.usel):U.sel.delete(c.dataset.usel)});again(true);return}
@@ -1031,15 +1034,15 @@ async function usersUI(keep,cached){
       T.disabled=true;
       for(let i=0;i<todo.length;i++){const c=todo[i];T.textContent="Đang tạo "+(i+1)+"/"+todo.length+"…";
         const wk=Object.values(allW).find(w=>String(w.empNo).trim().toLowerCase()===c); // tên hiển thị lấy từ công nhân cùng mã NV
-        try{await callAdmin({action:"create",username:c,password:pw,display_name:(codes.length===1&&U.name.trim())||(wk&&wk.name)||c,role:$("#nrole").value,scopes:nscopes});credsLog[c]=pw;ok++}catch(er){fails.push(c+": "+(er.message||er))}}
-      U.codes=fails.length?todo.filter(c=>fails.some(f=>f.startsWith(c+":"))).join(", "):"";if(!fails.length)U.name="";if(!fails.length)U.newSel=new Set();U.err=fails.length?"Không tạo được "+fails.length+" tài khoản:\n"+fails.slice(0,8).join("\n"):"";
+        try{await callAdmin({action:"create",username:c,password:pw,display_name:(codes.length===1&&U.name.trim()&&composeName(U.name,U.pos,U.dept))||(wk&&wk.name)||c,role:$("#nrole").value,scopes:nscopes});credsLog[c]=pw;ok++}catch(er){fails.push(c+": "+(er.message||er))}}
+      U.codes=fails.length?todo.filter(c=>fails.some(f=>f.startsWith(c+":"))).join(", "):"";if(!fails.length){U.name="";U.pos="";U.dept=""}if(!fails.length)U.newSel=new Set();U.err=fails.length?"Không tạo được "+fails.length+" tài khoản:\n"+fails.slice(0,8).join("\n"):"";
       toast("Đã tạo "+ok+" tài khoản"+(fails.length?" · lỗi "+fails.length:"")+(ok?" — nhớ bấm Xuất danh sách để lưu mật khẩu":""),5000);again(true);return}
     const sv=T.closest("[data-usave]");if(sv){const id=sv.dataset.uopen,p=P.find(x=>x.user_id===id),d=U.draft[id];if(!p||!d)return;
       const nmOld=p.display_name&&p.display_name!==p.username?p.display_name:"",nu=cleanUser(d.username),body={action:"update",user_id:id};let ch=false;
       if(!nu){toast("Mã nhân viên không hợp lệ");return}
       if(id===ME.id&&d.role!=="admin"&&p.role==="admin"){toast("Không tự hạ quyền của chính mình");return}
       if(nu!==p.username){if(!confirm("Đổi mã nhân viên "+p.username+" → "+nu+"?\nNgười này sẽ đăng nhập bằng mã mới (mật khẩu giữ nguyên)."))return;body.username=nu;ch=true}
-      if(d.name.trim()!==nmOld){body.display_name=d.name.trim();ch=true}
+      const nmNew=composeName(d.name,d.pos,d.dept);if(nmNew!==nmOld){body.display_name=nmNew;ch=true}
       sv.disabled=true;
       try{if(ch)await callAdmin(body);
         if(body.display_name&&nmOld&&body.display_name!==nmOld){let nn=0;for(const w of Object.values(allW)){if(w.trainer!==nmOld&&w.sup!==nmOld)continue;const o={...w};delete o.id;if(w.trainer===nmOld)o.trainer=body.display_name;if(w.sup===nmOld)o.sup=body.display_name;
@@ -1093,13 +1096,14 @@ async function readTrainers(file){
   wb.eachSheet(ws=>{
     let hr=0,col={};
     for(let r=1;r<=15&&!hr;r++){const c={};ws.getRow(r).eachCell({includeEmpty:false},(cell,n)=>{const h=nzh(cv(cell));
-      if(/msnv|mã nv|mã nhân viên|mã số/.test(h))c.code=n;else if(/nhà máy/.test(h))c.fac=n;else if(/chuyền/.test(h))c.grp=n;else if(/xưởng/.test(h))c.unit=n;else if(/tên|trainer|họ/.test(h))c.name=n});
+      if(/msnv|mã nv|mã nhân viên|mã số/.test(h))c.code=n;else if(/nhà máy/.test(h))c.fac=n;else if(/chuyền/.test(h))c.grp=n;else if(/xưởng/.test(h))c.unit=n;else if(/vị trí|chức vụ|chức danh/.test(h))c.pos=n;else if(/bộ phận|phòng ban/.test(h))c.dept=n;else if(/tên|trainer|họ/.test(h))c.name=n});
       if(c.code&&c.name){hr=r;col=c}}
     if(!hr)return;found++;
+    if(!col.pos||!col.dept)probs.push(PRB("warn",ws.name,hr,"Thiếu cột "+[!col.pos&&"Vị trí",!col.dept&&"Bộ phận"].filter(Boolean).join(" và ")+" — tên tài khoản sẽ chỉ có phần Tên","Dùng file mẫu mới: các cột Tên, Vị trí, Bộ phận (tên tài khoản = Tên - Vị trí - Bộ phận)."));
     const wU=u=>new Set(Object.values(allW).filter(w=>w.unit===u).map(w=>w.group));
     for(let r=hr+1;r<=ws.rowCount;r++){
       const row=ws.getRow(r),g=k=>col[k]?cv(row.getCell(col[k])):null;
-      const name=g("name")!=null?String(g("name")).trim():"",rawCode=g("code")!=null?String(g("code")).trim():"";
+      const nm0=g("name")!=null?String(g("name")).trim():"",ps=g("pos")!=null?String(g("pos")).trim():"",dp=g("dept")!=null?String(g("dept")).trim():"",name=nm0?composeName(nm0,ps,dp):"",rawCode=g("code")!=null?String(g("code")).trim():"";
       if(!name&&!rawCode)continue;
       const code=cleanUser(rawCode),key=code||"n:"+name.toLowerCase();
       const e=byKey.get(key)||{code,name,rawCode,scopes:[],warn:[],sheet:ws.name};byKey.set(key,e);
@@ -1107,6 +1111,7 @@ async function readTrainers(file){
       const add=s=>{if(!e.scopes.some(x=>JSON.stringify(x)===JSON.stringify(s)))e.scopes.push(s)};
       const units=splitU(g("unit")),groups=splitL(g("grp")).flatMap(expandG),fac=splitU(g("fac"));
       if(!units.length&&!fac.length)e.warn.push("Dòng "+r+": không có xưởng/nhà máy phụ trách");
+      if(nm0&&((col.pos&&!ps)||(col.dept&&!dp))&&!e.warnPD){e.warnPD=1;e.warn.push("Dòng "+r+": thiếu "+[col.pos&&!ps&&"Vị trí",col.dept&&!dp&&"Bộ phận"].filter(Boolean).join(" và "))}
       fac.forEach(f=>{const m=f.match(/^(?:REG)?(\d)$/);if(m)add({factory:"reg"+m[1]});else e.warn.push("Nhà máy \""+f+"\" không hợp lệ")});
       units.forEach(u=>{
         const mf=u.match(/^REG(\d)$/);if(mf){add({factory:"reg"+mf[1]});return}
@@ -1116,7 +1121,7 @@ async function readTrainers(file){
         (gs.length?gs:groups).forEach(x=>{add({unit:u,group_name:x});if(known.size&&!known.has(x))e.warn.push("Chuyền "+x+" chưa có trong dữ liệu "+u)})});
     }
   });
-  if(!found){const r0=[];r0.probs=[PRB("error","","","Không thấy bảng có cột \"Tên trainer\" và \"MSNV\"","Dùng đúng file mẫu: hàng tiêu đề (trong 15 hàng đầu) có các cột Tên trainer, MSNV, Xưởng phụ trách, Chuyền phụ trách.")];return r0}
+  if(!found){const r0=[];r0.probs=[PRB("error","","","Không thấy bảng có cột \"Tên\" và \"MSNV\"","Dùng đúng file mẫu: hàng tiêu đề (trong 15 hàng đầu) có các cột Tên, Vị trí, Bộ phận, MSNV, Xưởng phụ trách, Chuyền phụ trách.")];return r0}
   const rows=[...byKey.values()].map((e,i)=>({id:"t"+i,sel:true,open:!e.code,pw:null,role:"editor",done:false,...e}));
   rows.forEach(e=>{if(!e.code)probs.push(PRB("warn",e.sheet,"","Trainer \""+e.name+"\" thiếu MSNV","Điền MSNV trong file, hoặc nhập ở màn hình ✎ Sửa (không có MSNV thì không tạo được tài khoản)"));else if(e.rawCode&&e.rawCode!==e.code)probs.push(PRB("warn",e.sheet,"","MSNV có ký tự không hợp lệ, app đổi thành \""+e.code+"\"","Dùng MSNV chỉ gồm chữ và số",e.rawCode));e.warn.forEach(w=>probs.push(PRB("warn",e.sheet,"",e.name+" ("+(e.code||"?")+"): "+w,fixFor(w))))});
   rows.probs=probs;return rows;
