@@ -353,9 +353,10 @@ async function makeTpl(kind,units,range){
     [6,18,14,14,14,18,52].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.getRow(1).height=34;ws.views=[{state:"frozen",ySplit:1}];
     guide(["Hướng dẫn: Template danh sách user (trainer)","Bước 1. Xóa các dòng ví dụ (giữ nguyên hàng tiêu đề).","Bước 2. Mỗi người một dòng. Điền Tên, Vị trí (Trainer, Sup…), Bộ phận (ví dụ 2IE2). App ghép thành tên tài khoản dạng: Tên - Vị trí - Bộ phận (ví dụ Thúy - Trainer - 2IE2).","Bước 3. Điền MSNV (chỉ chữ và số, không dấu, không cách, chính là tên đăng nhập) và Xưởng phụ trách, ví dụ 2U01.","Bước 4. Điền Chuyền phụ trách. Để TRỐNG nếu phụ trách cả xưởng. Nhiều chuyền: ngăn cách bằng dấu phẩy, ví dụ 201S05, 201S17+18. Dải chuyền: 203S01 -> 203S05.","Bước 5. Lưu file, vào Admin → Người dùng & phân quyền → ⬆ Tải danh sách trainer.","Lưu ý: mật khẩu mặc định là 123456. Chỉ điền Tên, Vị trí, Bộ phận và MSNV cũng được, phạm vi tick sau trong app."]);
   }else if(kind==="data"){
-    fname="Template cập nhật eff.xlsx";
+    fname="Template eff.xlsx";
     if(isAdm&&!NAMES.length)await loadNames();
     const us=units&&units.size?[...units].sort():null;
+    fname=us?"Template eff "+(us.length>8?us.slice(0,6).join(", ")+"… ("+us.length+" xưởng)":us.join(", "))+".xlsx":"Template eff trống.xlsx";
     const D=[];{const f0=range&&range.from||todayStr(),t0=range&&range.to||f0;for(let d=f0;d<=t0&&D.length<62;d=addDays(d,1))D.push(d)}
     const col=(a,b)=>String(a||"").localeCompare(String(b||""),"vi",{numeric:true});
     const mk=(name,rows)=>{
@@ -1391,7 +1392,7 @@ function drawImport(){
   ${P.newW.length?`<div class="ls">Mới: ${P.newW.slice(0,8).map(w=>esc((w.name||w.empNo)+" ("+w.unit+")")).join(", ")}${P.newW.length>8?"…":""}</div>`:""}
   ${P.updW.length?`<div class="ls" style="max-height:200px;overflow:auto">${P.updW.slice(0,60).map(x=>"• <b>"+esc(x.w.name)+"</b> ("+esc(x.w.empNo)+"): "+esc(x.ch.join("; "))).join("<br>")}${P.updW.length>60?"<br>… và "+(P.updW.length-60)+" người khác":""}</div>`:""}</div>
   <div class="sh"><b>Dữ liệu theo ngày (TT, CL, %Eff, KQ)</b><div>Thêm mới: <b>${P.newR}</b> · Bổ sung ô trống: <b>${P.updR}</b>${P.skipR?` · Bỏ qua do khác dữ liệu đã nhập: <b>${P.skipR}</b>`:""}</div>
-  <label class="ck"><input type="checkbox" data-over="1" ${over?"checked":""}><span>Ghi đè dữ liệu đã có trong app bằng dữ liệu trong file</span></label></div>
+  ${P.rops.length?`<div class="ls">Ngày cập nhật: ${[...new Set(P.rops.map(x=>x[1].date))].sort().map(d=>d.slice(8)+"/"+d.slice(5,7)).join(", ")}</div>`:""}<label class="ck"><input type="checkbox" data-over="1" ${over?"checked":""}><span>Ghi đè dữ liệu đã có trong app bằng dữ liệu trong file</span></label></div>
   <div class="row" style="margin-top:10px"><button class="pri" id="impOk" ${P.wops.length+P.rops.length?"":"disabled"}>Áp dụng (${P.wops.length} CN, ${P.rops.length} ô ngày)</button><button id="impNo">Hủy</button></div>`;
 }
 async function applyImport(){
