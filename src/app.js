@@ -322,8 +322,22 @@ function tplUI(){
   <div class="admg"><button class="pri" data-tpl="wl">⬇ Template cập nhật danh sách công nhân</button><button class="pri" data-tpl="usr">⬇ Template danh sách user (trainer)</button><button class="pri" data-tpl="data">⬇ Template cập nhật eff</button></div>
   <div class="row"><button id="impNo">Đóng</button></div>`;
   $("#imd").classList.add("show");
-  $("#imb").onclick=e=>{const b=e.target.closest("[data-tpl]");if(b)makeTpl(b.dataset.tpl).catch(er=>toast("Lỗi: "+(er.message||er)))}}
-async function makeTpl(kind){
+  $("#imb").onclick=e=>{const b=e.target.closest("[data-tpl]");if(!b)return;if(b.dataset.tpl==="data"){effPick();return}makeTpl(b.dataset.tpl).catch(er=>toast("Lỗi: "+(er.message||er)))}}
+// chọn xưởng cho Template cập nhật eff: tải kèm danh sách công nhân của các xưởng đã chọn
+function effPick(){
+  const UF={};Object.values(workers).filter(w=>!w.moved).forEach(w=>{const f=factoryOf(w.unit);((UF[f]=UF[f]||{})[w.unit]=(UF[f][w.unit]||0)+1)});
+  const F=Object.keys(UF).sort();
+  $("#imb").innerHTML=`<h3>⬇ Template cập nhật eff</h3><div class="ls">Chọn xưởng — file có sẵn danh sách công nhân của các xưởng đó</div>
+  <div class="ulist2" style="padding:8px 12px">${F.map(f=>`<div style="margin:4px 0"><b>${esc(f.toUpperCase())}</b></div>`+Object.keys(UF[f]).sort().map(u=>`<label class="ck" style="margin-left:10px"><input type="checkbox" data-eu="${esc(u)}" checked><span>${esc(u)} <small style="color:var(--mute)">· ${UF[f][u]} CN</small></span></label>`).join("")).join("")||`<div class="ls">Chưa có công nhân.</div>`}</div>
+  <div class="row" style="margin-top:10px"><button class="pri" id="egoo" ${F.length?"":"disabled"}>⬇ Tải xuống</button><button id="eblank">Mẫu trống</button><button id="eback">Quay lại</button></div>`;
+  $("#imb").onchange=null;$("#imb").oninput=null;
+  $("#imb").onclick=e=>{const T=e.target;
+    if(T.id==="eback"){tplUI();return}
+    if(T.id==="eblank"){makeTpl("data").catch(er=>toast("Lỗi: "+(er.message||er)));return}
+    if(T.id!=="egoo")return;const s=new Set([...$("#imb").querySelectorAll("[data-eu]:checked")].map(i=>i.dataset.eu));
+    if(!s.size){toast("Chọn ít nhất một xưởng");return}
+    T.disabled=true;makeTpl("data",s).then(()=>{T.disabled=false}).catch(er=>{T.disabled=false;toast("Lỗi: "+(er.message||er))})}}
+async function makeTpl(kind,units){
   const wb=new ExcelJS.Workbook(),F={name:"Arial"},FILL={type:"pattern",pattern:"solid",fgColor:{argb:"FFDCE6F1"}};
   const hdr=c=>{c.font={bold:true,name:"Arial"};c.fill=FILL;c.border=BD;c.alignment={horizontal:"center",vertical:"middle",wrapText:true}};
   const cell=c=>{c.font=F;c.border=BD};
@@ -338,14 +352,26 @@ async function makeTpl(kind){
     guide(["Hướng dẫn: Template danh sách user (trainer)","Bước 1. Xóa các dòng ví dụ (giữ nguyên hàng tiêu đề).","Bước 2. Mỗi người một dòng. Điền Tên, Vị trí (Trainer, Sup…), Bộ phận (ví dụ 2IE2). App ghép thành tên tài khoản dạng: Tên - Vị trí - Bộ phận (ví dụ Thúy - Trainer - 2IE2).","Bước 3. Điền MSNV (chỉ chữ và số, không dấu, không cách, chính là tên đăng nhập) và Xưởng phụ trách, ví dụ 2U01.","Bước 4. Điền Chuyền phụ trách. Để TRỐNG nếu phụ trách cả xưởng. Nhiều chuyền: ngăn cách bằng dấu phẩy, ví dụ 201S05, 201S17+18. Dải chuyền: 203S01 -> 203S05.","Bước 5. Lưu file, vào Admin → Người dùng & phân quyền → ⬆ Tải danh sách trainer.","Lưu ý: mật khẩu mặc định là 123456. Chỉ điền Tên, Vị trí, Bộ phận và MSNV cũng được, phạm vi tick sau trong app."]);
   }else if(kind==="data"){
     fname="Template cập nhật eff.xlsx";
-    const ws=wb.addWorksheet("2U01");
-    ws.getCell("A1").value="TEMPLATE CẬP NHẬT EFF — xóa các dòng ví dụ rồi nhập eff thật";ws.getCell("A1").font={bold:true,name:"Arial",size:12};
-    ws.getCell("A2").value="Mỗi xưởng một sheet, tên sheet là mã xưởng (2U01, 2U02…). Xem sheet \"Hướng dẫn\".";ws.getCell("A2").font={italic:true,name:"Arial"};
-    ["Unit","Emp. No.","Emp.Name","Emp. Group"].forEach((h,i)=>{hdr(ws.getCell(4,i+1));ws.getCell(4,i+1).value=h;hdr(ws.getCell(5,i+1))});
-    hdr(ws.getCell(4,5));ws.getCell(4,5).value=todayStr().split("-").reverse().join("/");ws.getCell(5,5).value="%Eff";hdr(ws.getCell(5,5));
-    [["2U01","100001","NGUYỄN VĂN A","201S05",0.85],["2U01","100002","TRẦN THỊ B","201S05",0.9],["2U01","100003","LÊ THỊ C","201S17+18",0.78]].forEach((r,i)=>{const row=ws.getRow(6+i);r.forEach((v,k)=>{row.getCell(k+1).value=v});row.getCell(5).numFmt="0%";for(let c=1;c<=5;c++)cell(row.getCell(c))});
-    [8,12,28,16,12].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.views=[{state:"frozen",xSplit:3,ySplit:5}];
-    guide(["Hướng dẫn: Template cập nhật eff (Tải file lên)","Bước 1. Xóa 3 dòng ví dụ ở bên dưới.","Bước 2. Mỗi công nhân một dòng: Unit (ví dụ 2U01), Emp. No. (mã NV, chỉ chữ và số), Emp.Name, Emp. Group (chuyền).","Bước 3. Nhập %Eff của từng ngày vào cột %Eff (ví dụ 85% hoặc 0.85). Ngày ghi ở ô ngay phía trên chữ %Eff, dạng dd/mm/yyyy.","Bước 4. Thêm ngày: sao chép cột %Eff sang bên phải rồi đổi ngày.","Bước 5. Công nhân nghỉ hoặc chuyển đi: tô xám ô tên.","Bước 6. Lưu file, vào Admin → ⬆ Tải file lên (cập nhật eff).","Lưu ý: file chỉ cần eff. Công nhân mới, đổi chuyền hoặc đổi tên trong file cũng được app tự cập nhật."]);
+    if(isAdm&&!NAMES.length)await loadNames();
+    const us=units&&units.size?[...units].sort():null;
+    const col=(a,b)=>String(a||"").localeCompare(String(b||""),"vi",{numeric:true});
+    const mk=(name,rows)=>{
+      const ws=wb.addWorksheet(name);
+      ws.getCell("A1").value="TEMPLATE CẬP NHẬT EFF — nhập %Eff vào cột %Eff của từng ngày";ws.getCell("A1").font={bold:true,name:"Arial",size:12};
+      ws.getCell("A2").value=us?"Danh sách công nhân đang theo dõi của xưởng "+name+". Xem sheet \"Hướng dẫn\".":"Mỗi xưởng một sheet, tên sheet là mã xưởng (2U01, 2U02…). Xem sheet \"Hướng dẫn\".";ws.getCell("A2").font={italic:true,name:"Arial"};
+      ["Unit","Emp. No.","Emp.Name","Emp. Group","Opt","Style","SCP"].forEach((h,i)=>{hdr(ws.getCell(4,i+1));ws.getCell(4,i+1).value=h;hdr(ws.getCell(5,i+1))});
+      ws.mergeCells(4,8,4,9);hdr(ws.getCell(4,8));ws.getCell(4,8).value="Người training";hdr(ws.getCell(4,9));
+      ws.getCell(5,8).value="Sup";ws.getCell(5,9).value="Trainer";hdr(ws.getCell(5,8));hdr(ws.getCell(5,9));
+      hdr(ws.getCell(4,10));ws.getCell(4,10).value=todayStr().split("-").reverse().join("/");ws.getCell(5,10).value="%Eff";hdr(ws.getCell(5,10));
+      rows.forEach((r,i)=>{const row=ws.getRow(6+i);r.forEach((v,k)=>{if(v!=null&&v!=="")row.getCell(k+1).value=v});row.getCell(10).numFmt="0%";for(let c=1;c<=10;c++)cell(row.getCell(c))});
+      if(NAMES.length){for(let r=6;r<=5+rows.length+300;r++)for(const c of [8,9])ws.getCell(r,c).dataValidation={type:"list",allowBlank:true,formulae:["DS!$A$1:$A$"+NAMES.length],showErrorMessage:true,errorStyle:"stop",errorTitle:"Chọn trong danh sách",error:"Chọn tên có sẵn trong danh sách (tên tài khoản)."}}
+      [8,12,26,14,14,10,8,14,14,12].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.views=[{state:"frozen",xSplit:3,ySplit:5}]};
+    if(us){
+      const act=Object.values(workers).filter(w=>!w.moved);
+      us.forEach(u=>mk(u,act.filter(w=>w.unit===u).sort((a,b)=>col(a.group,b.group)||(a.order||0)-(b.order||0)||col(a.opt,b.opt)||col(a.empNo,b.empNo)).map(w=>[w.unit,w.empNo,w.name,w.group,w.opt,w.style,w.scp,w.sup,w.trainer])))
+    }else mk("2U01",[["2U01","100001","NGUYỄN VĂN A","201S05","Chắp sườn","ST-001","S","",""],["2U01","100002","TRẦN THỊ B","201S05","Tra tay","ST-001","M","",""],["2U01","100003","LÊ THỊ C","201S17+18","Tra tay","ST-002","N","",""]]);
+    if(NAMES.length){const ds=wb.addWorksheet("DS");NAMES.forEach((n,i)=>{ds.getCell(i+1,1).value=n});ds.state="hidden"}
+    guide(us?["Hướng dẫn: Template cập nhật eff (Tải file lên)","Bước 1. Mỗi xưởng một sheet, đã có sẵn danh sách công nhân đang theo dõi (kèm chuyền, công đoạn, Style, SCP, Sup, Trainer).","Bước 2. Nhập %Eff của từng công nhân vào cột %Eff (ví dụ 85% hoặc 0.85). Ngày ghi ở ô ngay phía trên chữ %Eff, dạng dd/mm/yyyy.","Bước 3. Thêm ngày: sao chép cột %Eff sang bên phải rồi đổi ngày.","Bước 4. Công nhân mới: thêm dòng cuối. Công nhân nghỉ hoặc chuyển đi: tô xám ô tên.","Bước 5. Lưu file, vào Admin → ⬆ Tải file lên (cập nhật eff).","Lưu ý: ô nào để trống thì không đổi. Các thông tin khác trong file có sửa thì app cũng tự cập nhật."]:["Hướng dẫn: Template cập nhật eff (Tải file lên)","Bước 1. Xóa 3 dòng ví dụ ở bên dưới.","Bước 2. Mỗi công nhân một dòng: Unit (ví dụ 2U01), Emp. No. (mã NV, chỉ chữ và số), Emp.Name, Emp. Group (chuyền).","Bước 3. Nhập %Eff của từng ngày vào cột %Eff (ví dụ 85% hoặc 0.85). Ngày ghi ở ô ngay phía trên chữ %Eff, dạng dd/mm/yyyy.","Bước 4. Thêm ngày: sao chép cột %Eff sang bên phải rồi đổi ngày.","Bước 5. Công nhân nghỉ hoặc chuyển đi: tô xám ô tên.","Bước 6. Lưu file, vào Admin → ⬆ Tải file lên (cập nhật eff)."]);
   }else{
     fname="Template cập nhật danh sách công nhân.xlsx";
     const ws=wb.addWorksheet("2U01");
