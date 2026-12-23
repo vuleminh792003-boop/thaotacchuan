@@ -328,16 +328,18 @@ function effPick(){
   const UF={};Object.values(workers).filter(w=>!w.moved).forEach(w=>{const f=factoryOf(w.unit);((UF[f]=UF[f]||{})[w.unit]=(UF[f][w.unit]||0)+1)});
   const F=Object.keys(UF).sort();
   $("#imb").innerHTML=`<h3>⬇ Template cập nhật eff</h3><div class="ls">Chọn xưởng — file có sẵn danh sách công nhân của các xưởng đó</div>
+  <div class="row" style="margin:6px 0;align-items:center"><span class="ls" style="margin:0">Từ ngày</span><input type="date" id="efrom" value="${todayStr()}"><span class="ls" style="margin:0">đến</span><input type="date" id="eto" value="${todayStr()}"></div>
   <div class="ulist2" style="padding:8px 12px">${F.map(f=>`<div style="margin:4px 0"><b>${esc(f.toUpperCase())}</b></div>`+Object.keys(UF[f]).sort().map(u=>`<label class="ck" style="margin-left:10px"><input type="checkbox" data-eu="${esc(u)}" checked><span>${esc(u)} <small style="color:var(--mute)">· ${UF[f][u]} CN</small></span></label>`).join("")).join("")||`<div class="ls">Chưa có công nhân.</div>`}</div>
   <div class="row" style="margin-top:10px"><button class="pri" id="egoo" ${F.length?"":"disabled"}>⬇ Tải xuống</button><button id="eblank">Mẫu trống</button><button id="eback">Quay lại</button></div>`;
   $("#imb").onchange=null;$("#imb").oninput=null;
   $("#imb").onclick=e=>{const T=e.target;
     if(T.id==="eback"){tplUI();return}
-    if(T.id==="eblank"){makeTpl("data").catch(er=>toast("Lỗi: "+(er.message||er)));return}
+    const rg=()=>{let f=$("#efrom").value||todayStr(),t=$("#eto").value||f;if(t<f)[f,t]=[t,f];if((new Date(t)-new Date(f))/864e5+1>62){toast("Tối đa 62 ngày");return null}return{from:f,to:t}};
+    if(T.id==="eblank"){const r=rg();if(r)makeTpl("data",null,r).catch(er=>toast("Lỗi: "+(er.message||er)));return}
     if(T.id!=="egoo")return;const s=new Set([...$("#imb").querySelectorAll("[data-eu]:checked")].map(i=>i.dataset.eu));
     if(!s.size){toast("Chọn ít nhất một xưởng");return}
-    T.disabled=true;makeTpl("data",s).then(()=>{T.disabled=false}).catch(er=>{T.disabled=false;toast("Lỗi: "+(er.message||er))})}}
-async function makeTpl(kind,units){
+    const r=rg();if(!r)return;T.disabled=true;makeTpl("data",s,r).then(()=>{T.disabled=false}).catch(er=>{T.disabled=false;toast("Lỗi: "+(er.message||er))})}}
+async function makeTpl(kind,units,range){
   const wb=new ExcelJS.Workbook(),F={name:"Arial"},FILL={type:"pattern",pattern:"solid",fgColor:{argb:"FFDCE6F1"}};
   const hdr=c=>{c.font={bold:true,name:"Arial"};c.fill=FILL;c.border=BD;c.alignment={horizontal:"center",vertical:"middle",wrapText:true}};
   const cell=c=>{c.font=F;c.border=BD};
@@ -354,6 +356,7 @@ async function makeTpl(kind,units){
     fname="Template cập nhật eff.xlsx";
     if(isAdm&&!NAMES.length)await loadNames();
     const us=units&&units.size?[...units].sort():null;
+    const D=[];{const f0=range&&range.from||todayStr(),t0=range&&range.to||f0;for(let d=f0;d<=t0&&D.length<62;d=addDays(d,1))D.push(d)}
     const col=(a,b)=>String(a||"").localeCompare(String(b||""),"vi",{numeric:true});
     const mk=(name,rows)=>{
       const ws=wb.addWorksheet(name);
@@ -362,10 +365,13 @@ async function makeTpl(kind,units){
       ["Unit","Emp. No.","Emp.Name","Emp. Group","Opt","Style","SCP"].forEach((h,i)=>{hdr(ws.getCell(4,i+1));ws.getCell(4,i+1).value=h;hdr(ws.getCell(5,i+1))});
       ws.mergeCells(4,8,4,9);hdr(ws.getCell(4,8));ws.getCell(4,8).value="Người training";hdr(ws.getCell(4,9));
       ws.getCell(5,8).value="Sup";ws.getCell(5,9).value="Trainer";hdr(ws.getCell(5,8));hdr(ws.getCell(5,9));
-      hdr(ws.getCell(4,10));ws.getCell(4,10).value=todayStr().split("-").reverse().join("/");ws.getCell(5,10).value="%Eff";hdr(ws.getCell(5,10));
-      rows.forEach((r,i)=>{const row=ws.getRow(6+i);r.forEach((v,k)=>{if(v!=null&&v!=="")row.getCell(k+1).value=v});row.getCell(10).numFmt="0%";for(let c=1;c<=10;c++)cell(row.getCell(c))});
+      D.forEach((d,j)=>{hdr(ws.getCell(4,10+j));ws.getCell(4,10+j).value=d.split("-").reverse().join("/");ws.getCell(5,10+j).value="%Eff";hdr(ws.getCell(5,10+j))});
+      rows.forEach((r,i)=>{const row=ws.getRow(6+i);r.forEach((v,k)=>{if(v!=null&&v!=="")row.getCell(k+1).value=v});D.forEach((d,j)=>{row.getCell(10+j).numFmt="0%"});for(let c=1;c<=9+D.length;c++)cell(row.getCell(c))});
       if(NAMES.length){for(let r=6;r<=5+rows.length+300;r++)for(const c of [8,9])ws.getCell(r,c).dataValidation={type:"list",allowBlank:true,formulae:["DS!$A$1:$A$"+NAMES.length],showErrorMessage:true,errorStyle:"stop",errorTitle:"Chọn trong danh sách",error:"Chọn tên có sẵn trong danh sách (tên tài khoản)."}}
-      [8,12,26,14,14,10,8,14,14,12].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.views=[{state:"frozen",xSplit:3,ySplit:5}]};
+      {const HD=["Unit","Emp. No.","Emp.Name","Emp. Group","Opt","Style","SCP","Sup","Trainer"];
+        HD.forEach((h,i)=>{let m=h.length;rows.forEach(r=>{m=Math.max(m,String(r[i]??"").length)});ws.getColumn(i+1).width=Math.min(48,Math.max(8,Math.ceil(m*1.2)+2))});
+        D.forEach((d,j)=>ws.getColumn(10+j).width=12)}
+      ws.views=[{state:"frozen",xSplit:3,ySplit:5}]};
     if(us){
       const act=Object.values(workers).filter(w=>!w.moved);
       us.forEach(u=>mk(u,act.filter(w=>w.unit===u).sort((a,b)=>col(a.group,b.group)||(a.order||0)-(b.order||0)||col(a.opt,b.opt)||col(a.empNo,b.empNo)).map(w=>[w.unit,w.empNo,w.name,w.group,w.opt,w.style,w.scp,w.sup,w.trainer])))
