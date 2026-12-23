@@ -156,7 +156,7 @@ function showNeedList(){
   $("#imd").classList.add("show");
   $("#imb").onclick=e=>{const g=e.target.closest("[data-gw]");if(g){goWorker(g.dataset.gw);return}if(e.target.id==="dgo"){goWorker(P[0].w.id);return}if(e.target.id==="dno")$("#imd").classList.remove("show")}}
 let dailyDone=false,wkL=false,rcL=false;
-function tryDaily(){if(dailyDone||!wkL||!rcL)return;dailyDone=true;dfU="";setTimeout(showDaily,400)}
+function tryDaily(){if(dailyDone||!wkL||!rcL)return;dailyDone=true;dfU="";setTimeout(()=>{if(!showDup())showDaily()},400)}
 function needEl(n){const id=CSS.escape?n.w:n.w;const sel=n.f==="tt"||n.f==="tt2"?`input[data-k="${n.f}-${n.w.replace(/"/g,'\\"')}"]`:`button[data-w="${n.w.replace(/"/g,'\\"')}"][data-f="${n.f}"]`;const e=document.querySelector(sel);return e?{e,td:e.closest("td")}:null}
 let actWk="";const wasP={};
 function nudge(){
@@ -672,6 +672,7 @@ function drawer(){
     if(!o.name||!o.empNo){toast("Cần mã NV và họ tên");return}
     if(!UNIT_RE.test(o.unit)){toast("Mã Unit phải dạng 2U01 (số + U + 2 số)");return}
     if(!can(o.unit,o.group)||(!nw&&!can(w.unit,w.group))){toast("Bạn không được sửa chuyền/xưởng này");return}
+    if(nw||String(o.empNo).trim()!==String(w.empNo).trim()){const dp=Object.values(allW).find(x=>String(x.empNo).trim()===String(o.empNo).trim()&&x.id!==w.id);if(dp){toast("Trùng mã công nhân: "+(dp.name||"")+" ("+dp.unit+")",4000);return}}
     if(nw){o.id=o.unit+"_"+o.empNo;o.order=Date.now()}
     try{await saveWorker(o);toast("Đã lưu");openId=o.id;render()}catch(e){toast("Lỗi: "+e.message)}
   };
@@ -1329,7 +1330,40 @@ function parseSheet(ws,nameMap){
   return{name:ws.name,workers,records,blocks:blocks.length,invalid,probs};
 }
 let impData=null;
-async function readImport(file){
+// ===== Trùng mã công nhân =====
+// Kiểm tra file trước khi tải lên: trùng mã trong file, hoặc mã đã có trong app mà là người khác / app đang có nhiều người cùng mã
+function dupCheck(sheets,sel){
+  const F={};sheets.forEach((sh,i)=>{if(sel&&!sel[i])return;sh.workers.forEach(w=>{const k=String(w.empNo).trim();(F[k]=F[k]||[]).push({name:w.name||"",unit:w.unit,group:w.group||""})})});
+  const A={};Object.values(allW).forEach(x=>{const k=String(x.empNo).trim();(A[k]=A[k]||[]).push({name:x.name||"",unit:x.unit,group:x.group||""})});
+  const out=[];
+  Object.keys(F).forEach(k=>{const f=F[k],a=A[k]||[];
+    if(f.length>1)out.push({k,L:f});
+    else if(a.length>1)out.push({k,L:a});
+    else if(a.length===1&&f[0].name&&a[0].name&&stripN(f[0].name)!==stripN(a[0].name))out.push({k,L:[a[0],f[0]]})});
+  return out}
+function showDupBlock(D){
+  const who=w=>esc(w.name||"(chưa có tên)")+" ("+esc(w.unit)+(w.group?" › "+esc(w.group):"")+")";
+  $("#imb").innerHTML=`<h3 style="color:var(--bad)">⛔ Trùng mã công nhân</h3>
+  <div class="ls" style="max-height:60vh;overflow:auto">${D.slice(0,100).map(d=>`<div style="margin:6px 0">Mã <b>${esc(d.k)}</b>: ${d.L.map(who).join(" — ")}</div>`).join("")}${D.length>100?`<div>… và ${D.length-100} mã khác</div>`:""}</div>
+  <div class="ls" style="margin-top:8px">Sửa file rồi tải lại.</div>
+  <div class="row" style="margin-top:10px"><button class="pri" id="dupx">Đóng</button></div>`;
+  $("#imb").onchange=null;$("#imb").oninput=null;
+  $("#imb").onclick=e=>{if(e.target.id==="dupx")$("#imd").classList.remove("show")};
+  $("#imd").classList.add("show")}
+// Cảnh báo mỗi lần mở app: chỉ cho IE / Technician, các mã công nhân đang trùng trong khu vực mình quản lý
+const isIeTech=()=>{const v=stripN(splitName(ME.name).v);return v==="ie"||v==="technician"};
+function showDup(){
+  if(!isIeTech())return false;
+  const m={};Object.values(allW).filter(w=>!w.moved).forEach(w=>{const k=String(w.empNo).trim();(m[k]=m[k]||[]).push(w)});
+  const G=Object.entries(m).filter(([k,L])=>L.length>1&&L.some(w=>workers[w.id]));
+  if(!G.length)return false;
+  const who=w=>esc(w.name||"(chưa có tên)")+" ("+esc(w.unit)+(w.group?" › "+esc(w.group):"")+")";
+  $("#imb").innerHTML=`<h3 style="color:var(--bad)">⚠ Trùng mã công nhân</h3>
+  <div class="ls" style="max-height:60vh;overflow:auto">${G.slice(0,100).map(([k,L])=>`<div style="margin:6px 0">Mã <b>${esc(k)}</b>: ${L.map(who).join(" — ")}</div>`).join("")}${G.length>100?`<div>… và ${G.length-100} mã khác</div>`:""}</div>
+  <div class="row" style="margin-top:10px"><button class="pri" id="dupx">Đóng</button></div>`;
+  $("#imb").onchange=null;$("#imb").oninput=null;
+  $("#imb").onclick=e=>{if(e.target.id==="dupx"){$("#imd").classList.remove("show");showDaily()}};
+  $("#imd").classList.add("show");return true}async function readImport(file){
   const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());
   let nameMap=null;const s4=wb.getWorksheet("Sheet4");
   if(s4){nameMap={};s4.eachRow((row,n)=>{if(n>1){const a=cv(row.getCell(1)),b=cv(row.getCell(2));if(a!=null&&b)nameMap[String(a)]=String(b)}})}
@@ -1367,7 +1401,7 @@ function plan(sheets,sel,over,force){
       if(ch){records[id]?P.updR++:P.newR++;P.rops.push([id,o])}else if(skip)P.skipR++})});
   return P;
 }
-function showImport(sheets){
+function showImport(sheets){const D0=dupCheck(sheets,sheets.map(s=>UNIT_RE.test(String(s.name).replace(/\s+/g,"").toUpperCase())));if(D0.length){showDupBlock(D0);return}
   impData={sheets,sel:sheets.map(s=>UNIT_RE.test(String(s.name).replace(/\s+/g,"").toUpperCase())),over:true,force:false,probs:sheets.probs||[]};drawImport();$("#imd").classList.add("show");
 }
 // Cấu trúc nhà máy > xưởng > chuyền suy ra từ file (nhà máy = "reg" + chữ số đầu của Unit), đánh dấu phần chưa có trong app
@@ -1382,6 +1416,7 @@ function structHtml(sheets,sel){
   return `<div class="sh"><b>Cấu trúc nhận diện từ file</b> <small style="color:var(--mute)">(${n} CN)</small>${body||'<div class="ls">Chưa chọn sheet nào.</div>'}${invalid?`<div class="ls" style="color:var(--bad)">${invalid} dòng bị bỏ qua vì mã Unit không hợp lệ (cần dạng 2U01).</div>`:""}</div>`;
 }
 function drawImport(){
+  const D1=dupCheck(impData.sheets,impData.sel);if(D1.length){showDupBlock(D1);return}
   const{sheets,sel,over,force}=impData,P=plan(sheets,sel,over,force);impData.P=P;
   $("#imb").innerHTML=`<h3>Cập nhật từ file Excel</h3>
   ${sheets.map((s,i)=>`<label class="ck"><input type="checkbox" data-sel="${i}" ${sel[i]?"checked":""}><span><b>${esc(s.name)}</b> — ${s.workers.length} CN, ${s.records.length} ô dữ liệu theo ngày</span></label>`).join("")}
@@ -1457,6 +1492,7 @@ $("#fwl").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)r
   toast("Đang đọc file…");
   const pre=basicFileCheck(f);if(pre.length){showProblems("Không đọc được file",pre);return}
   try{const all=await readImport(f),sh=all.filter(s=>s.workers.length);if(!sh.length){showProblems("Không tải được file",all.probs);return}
+    const Dw=dupCheck(sh,null);if(Dw.length){showDupBlock(Dw);return}
     wlData={sheets:sh,probs:all.probs};drawWL();$("#imd").classList.add("show")}catch(err){showProblems("Không đọc được file",[friendlyErr(err)])}};
 $("#imd").addEventListener("change",e=>{const t=e.target;if(t.id==="wleff"&&wlData&&t.value){wlData.eff=t.value;drawWL()}if(t.id==="wlonly"&&wlData){wlData.only=t.checked;drawWL()}if(t.dataset.wlm&&wlData){t.value==="stop"?wlData.stopU.add(t.dataset.wlm):wlData.stopU.delete(t.dataset.wlm);drawWL()}if(t.dataset.wlg&&wlData){t.checked?wlData.keepG.delete(t.dataset.wlg):wlData.keepG.add(t.dataset.wlg);drawWL()}});
 $("#imd").addEventListener("click",async e=>{if(e.target.id!=="wlok"||!wlData)return;
